@@ -5,170 +5,66 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>حكاوي كوين | Hikawi Queen</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet">
   <style>
-    * { font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
-    html, body { height: 100%; min-height: 100dvh; background-color: #0D041A; color: #FFFFFF; margin: 0; padding: 0; overflow-x: hidden; user-select: none; }
-    .royal-bg { background: linear-gradient(180deg, #16072B 0%, #0D041A 100%); }
-    .royal-card { background: linear-gradient(145deg, rgba(42, 13, 78, 0.85), rgba(20, 6, 40, 0.95)); border: 1px solid rgba(245, 184, 46, 0.28); box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5); }
-    .gold-gradient { background: linear-gradient(135deg, #FFD700 0%, #F5B82E 50%, #D99B16 100%); }
-    .gold-text { background: linear-gradient(180deg, #FFF5B8 0%, #FFD700 50%, #D99614 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    .neon-purple-glow { box-shadow: 0 0 16px rgba(176, 38, 255, 0.5); }
-    .gold-glow { box-shadow: 0 0 18px rgba(255, 215, 0, 0.4); }
-    @keyframes pulseRing { 0% { transform: scale(0.95); opacity: 0.85; } 70% { transform: scale(1.2); opacity: 0; } 100% { transform: scale(1.2); opacity: 0; } }
-    .mic-speaking::after { content: ''; position: absolute; inset: -4px; border-radius: 9999px; border: 2px solid #FFD700; animation: pulseRing 1.5s infinite; }
-    @keyframes royalBannerFade { 0% { transform: translateY(20px) scale(0.9); opacity: 0; } 15% { transform: translateY(0) scale(1); opacity: 1; } 85% { transform: translateY(0) scale(1); opacity: 1; } 100% { transform: translateY(-15px) scale(0.95); opacity: 0; } }
-    .gift-banner-anim { animation: royalBannerFade 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-    @keyframes targetHitPulse { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 215, 0, 0.95); } 50% { transform: scale(1.25); box-shadow: 0 0 25px 10px rgba(255, 215, 0, 0.8); } 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 215, 0, 0); } }
-    .mic-gift-hit { animation: targetHitPulse 1s ease-out 2; border-color: #FFD700 !important; }
+    * { font-family: 'Cairo', sans-serif; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { background: #0D041A; color: #fff; margin: 0; overflow-x: hidden; user-select: none; }
+    .gold-gradient { background: linear-gradient(135deg, #FFD700, #F5B82E, #D99B16); }
+    .gold-text { background: linear-gradient(180deg, #FFF5B8, #FFD700, #D99614); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .royal-card { background: linear-gradient(145deg, rgba(42,13,78,.9), rgba(20,6,40,.96)); border: 1px solid rgba(245,184,46,.3); }
+    .gold-glow { box-shadow: 0 0 16px rgba(255,215,0,.4); }
+    @keyframes targetHit { 0%,100%{transform:scale(1)} 50%{transform:scale(1.25);box-shadow:0 0 22px #FFD700} }
+    .mic-hit { animation: targetHit .6s ease 2; }
     ::-webkit-scrollbar { display: none; }
   </style>
 </head>
-<body class="royal-bg flex justify-center">
+<body class="flex justify-center">
+  <div id="app" class="w-full max-w-md h-[100dvh] relative flex flex-col bg-[#0D041A] overflow-hidden">
 
-  <div id="app" class="w-full max-w-md h-[100dvh] relative flex flex-col bg-[#0D041A] shadow-2xl overflow-hidden">
+    <!-- حاوية شاشات الدخول والتسجيل (يديرها ملف auth.js) -->
+    <div id="auth-container"></div>
 
-    <!-- 1. شاشة تسجيل الدخول -->
-    <div id="login-screen" class="relative w-full h-[100dvh] overflow-hidden">
-      <img src="welcome.png" alt="حكاوي كوين" class="absolute inset-0 w-full h-full object-cover object-top z-0" />
-      <div class="absolute inset-x-0 bottom-0 h-[36%] bg-gradient-to-t from-[#0D041A]/95 via-[#130526]/70 to-transparent z-10 pointer-events-none"></div>
-
-      <div class="absolute inset-x-0 bottom-6 z-20 w-full px-6 flex flex-col gap-2">
-        <button type="button" onclick="startLogin('Google')" class="w-full py-2.5 px-4 rounded-xl bg-white text-gray-900 font-bold text-sm flex items-center justify-center gap-2.5 shadow-lg active:scale-95 transition">
-          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/></svg>
-          <span>المتابعة باستخدام جوجل</span>
-        </button>
-
-        <button type="button" onclick="openPhoneModal()" class="w-full py-2.5 px-4 rounded-xl gold-gradient text-[#1A0833] font-extrabold text-sm flex items-center justify-center gap-2 gold-glow active:scale-95 transition">
-          <span>📱</span><span>تسجيل الدخول برقم الهاتف</span>
-        </button>
-
-        <button type="button" onclick="quickDemoLogin()" class="w-full py-2 px-4 rounded-xl bg-[#2A0D4E]/90 border border-[#FFD700]/50 text-[#FFD700] font-bold text-xs active:scale-95 transition">
-          ✨ دخول تجريبي سريع (معاينة فورية)
-        </button>
-
-        <p class="text-[10px] text-center text-purple-200/80 leading-tight mt-0.5">
-          بالمتابعة، أنت توافق على <span class="text-[#FFD700] underline">شروط الاستخدام</span> و <span class="text-[#FFD700] underline">سياسة الخصوصية</span>
-        </p>
-      </div>
-    </div>
-
-    <!-- نافذة الهاتف -->
-    <div id="phone-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-5">
-      <div class="royal-card w-full max-w-sm rounded-3xl p-6 relative">
-        <button type="button" onclick="closePhoneModal()" class="absolute top-4 left-4 text-purple-300 text-xl font-bold">✕</button>
-        <h3 class="text-xl font-extrabold gold-text text-center mb-2">الدخول برقم الهاتف</h3>
-        <div id="phone-step-1">
-          <div class="flex gap-2 mb-4" dir="ltr">
-            <select class="bg-[#1A0733] border border-[#F5B82E]/40 rounded-xl px-3 py-3 text-white text-sm font-bold outline-none">
-              <option value="+20">🇪🇬 +20</option><option value="+966">🇸🇦 +966</option><option value="+971">🇦🇪 +971</option>
-            </select>
-            <input id="phone-input" type="tel" placeholder="10xxxxxxxx" class="flex-1 bg-[#1A0733] border border-[#F5B82E]/40 rounded-xl px-4 py-3 text-white text-sm outline-none" />
-          </div>
-          <button type="button" onclick="sendOtp()" class="w-full py-3 rounded-xl gold-gradient text-[#1A0833] font-extrabold text-sm">إرسال كود التحقق</button>
-        </div>
-        <div id="phone-step-2" class="hidden">
-          <input id="otp-input" type="number" placeholder="123456" class="w-full text-center tracking-[0.5em] bg-[#1A0733] border border-[#FFD700] rounded-xl py-3 text-white font-bold text-lg mb-4 outline-none" />
-          <button type="button" onclick="verifyOtp()" class="w-full py-3 rounded-xl gold-gradient text-[#1A0833] font-extrabold text-sm">تأكيد ودخول</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 2. شاشة استكمال البيانات -->
-    <div id="setup-screen" class="hidden w-full h-[100dvh] flex flex-col justify-between p-5 royal-bg overflow-y-auto">
-      <div class="mt-2">
-        <div class="flex justify-center mb-2">
-          <div class="w-16 h-16 rounded-full p-1 gold-gradient gold-glow overflow-hidden"><img src="welcome.png" class="w-full h-full object-cover object-top rounded-full" /></div>
-        </div>
-        <h2 class="text-xl font-black text-center gold-text">أهلاً بك في حكاوي كوين</h2>
-        <div class="mt-4">
-          <label class="block text-xs font-bold text-[#FFD700] mb-2">اختر صورتك الرمزية:</label>
-          <div class="grid grid-cols-4 gap-3">
-            <button type="button" onclick="selectAvatar('👑', this)" class="avatar-btn aspect-square rounded-2xl bg-[#2A0D4E] border-2 border-[#FFD700] flex items-center justify-center text-2xl">👑</button>
-            <button type="button" onclick="selectAvatar('🦁', this)" class="avatar-btn aspect-square rounded-2xl bg-[#2A0D4E] border border-purple-500/30 flex items-center justify-center text-2xl">🦁</button>
-            <button type="button" onclick="selectAvatar('🦋', this)" class="avatar-btn aspect-square rounded-2xl bg-[#2A0D4E] border border-purple-500/30 flex items-center justify-center text-2xl">🦋</button>
-            <button type="button" onclick="selectAvatar('🦅', this)" class="avatar-btn aspect-square rounded-2xl bg-[#2A0D4E] border border-purple-500/30 flex items-center justify-center text-2xl">🦅</button>
-          </div>
-        </div>
-        <div class="mt-4">
-          <label class="block text-xs font-bold text-[#FFD700] mb-1.5">الاسم المستعار:</label>
-          <input id="nickname-input" type="text" placeholder="اكتب اسمك هنا..." class="w-full bg-[#1C0836] border border-[#F5B82E]/40 rounded-2xl px-4 py-3 text-white text-sm outline-none" />
-        </div>
-        <div class="mt-4">
-          <label class="block text-xs font-bold text-[#FFD700] mb-1.5">النوع:</label>
-          <div class="grid grid-cols-2 gap-3">
-            <button type="button" id="gender-male" onclick="selectGender('ذكر')" class="py-2.5 rounded-2xl bg-[#2A0D4E] border-2 border-[#FFD700] text-white font-bold text-sm">👨 ذكر</button>
-            <button type="button" id="gender-female" onclick="selectGender('أنثى')" class="py-2.5 rounded-2xl bg-[#1C0836] border border-purple-500/30 text-purple-200 font-bold text-sm">👩 أنثى</button>
-          </div>
-        </div>
-      </div>
-      <button type="button" onclick="completeSetup()" class="w-full py-3.5 rounded-2xl gold-gradient text-[#1A0833] font-black text-sm gold-glow mt-4">ابدأ الآن واستلم 5,000 كوينز 🎁</button>
-    </div>
-
-    <!-- 3. التطبيق الرئيسي -->
-    <div id="main-app" class="hidden flex-1 flex flex-col h-[100dvh] overflow-hidden">
-      <header class="w-full px-3 py-2 bg-[#16062C]/95 border-b border-[#F5B82E]/25 flex items-center justify-between z-30 shrink-0">
+    <!-- التطبيق الرئيسي -->
+    <div id="main-app" class="hidden flex-1 flex flex-col h-[100dvh]">
+      <header class="px-3 py-2 bg-[#16062C] border-b border-[#F5B82E]/25 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2">
-          <div class="w-9 h-9 rounded-full p-[1.5px] gold-gradient gold-glow shrink-0 overflow-hidden"><img src="welcome.png" alt="Logo" class="w-full h-full object-cover object-top rounded-full" /></div>
-          <div>
-            <h1 class="text-sm font-black gold-text leading-tight">حكاوي كوين</h1>
-            <p class="text-[10px] text-purple-300" id="header-user-id">ID: 1000000</p>
-          </div>
+          <img src="welcome.png" class="w-9 h-9 rounded-full object-cover object-top border border-[#FFD700]" />
+          <div><h1 class="text-sm font-black gold-text">حكاوي كوين</h1><p id="u-id" class="text-[10px] text-purple-300"></p></div>
         </div>
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="addFreeCoins()" class="flex items-center gap-1.5 bg-[#260B47] border border-[#FFD700]/40 px-2.5 py-1 rounded-full active:scale-95 transition">
-            <span class="text-xs">🪙</span><span id="header-coins" class="text-xs font-extrabold text-[#FFD700]">5,000</span>
-            <span class="text-[10px] bg-[#FFD700] text-[#1A0833] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center">+</span>
-          </button>
-        </div>
+        <button onclick="addCoins()" class="bg-[#260B47] border border-[#FFD700]/40 px-2.5 py-1 rounded-full text-xs font-black text-[#FFD700]">🪙 <span id="u-coins">5,000</span> +</button>
       </header>
 
+      <!-- محتوى كل أيقونة في قسم مستقل -->
       <main class="flex-1 overflow-y-auto pb-20 px-3 pt-2.5">
-        <section id="tab-rooms" class="tab-content space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex gap-1.5 overflow-x-auto py-0.5">
-              <button type="button" onclick="filterRooms('الكل', this)" class="cat-btn px-3 py-1 rounded-full gold-gradient text-[#1A0833] text-xs font-extrabold shrink-0">الكل</button>
-              <button type="button" onclick="filterRooms('مصر', this)" class="cat-btn px-3 py-1 rounded-full bg-[#240B44] border border-purple-500/30 text-purple-200 text-xs font-semibold shrink-0">مصر 🇪🇬</button>
-              <button type="button" onclick="filterRooms('طرب', this)" class="cat-btn px-3 py-1 rounded-full bg-[#240B44] border border-purple-500/30 text-purple-200 text-xs font-semibold shrink-0">طرب 🎶</button>
-              <button type="button" onclick="filterRooms('مسابقات', this)" class="cat-btn px-3 py-1 rounded-full bg-[#240B44] border border-purple-500/30 text-purple-200 text-xs font-semibold shrink-0">مسابقات 🏆</button>
-            </div>
-            <button type="button" onclick="openCreateRoomModal()" class="shrink-0 px-3 py-1.5 rounded-xl gold-gradient text-[#1A0833] text-xs font-black flex items-center gap-1 gold-glow">+ إنشاء غرفة</button>
-          </div>
-          <div id="rooms-grid" class="grid grid-cols-2 gap-2.5"></div>
-        </section>
-
-        <section id="tab-live" class="tab-content hidden"><div class="royal-card rounded-3xl p-6 text-center mt-6"><div class="text-3xl mb-2">📹</div><h3 class="text-lg font-black gold-text">البث المباشر</h3><p class="text-xs text-purple-200 mt-1">قريباً</p></div></section>
-        <section id="tab-moments" class="tab-content hidden space-y-3"></section>
-        <section id="tab-games" class="tab-content hidden"><div class="royal-card rounded-3xl p-6 text-center mt-6"><div class="text-3xl mb-2">🎮</div><h3 class="text-lg font-black gold-text">صالة الألعاب</h3><p class="text-xs text-purple-200 mt-1">قريباً</p></div></section>
-        <section id="tab-messages" class="tab-content hidden"><div class="royal-card rounded-3xl p-6 text-center mt-6"><div class="text-3xl mb-2">💬</div><h3 class="text-lg font-black gold-text">الرسائل</h3><p class="text-xs text-purple-200 mt-1">قريباً</p></div></section>
-
-        <section id="tab-profile" class="tab-content hidden">
-          <div class="royal-card rounded-3xl p-5 text-center">
-            <div class="w-20 h-20 mx-auto rounded-full p-1 gold-gradient gold-glow flex items-center justify-center text-4xl bg-[#1A0733]" id="profile-avatar">👑</div>
-            <h3 class="text-lg font-black text-white mt-2" id="profile-name">مستخدم حكاوي</h3>
-            <p class="text-xs font-bold text-[#FFD700] mt-1" id="profile-id">ID: 1000000</p>
-            <p class="text-base font-black text-[#FFD700] mt-3" id="profile-coins">🪙 5,000</p>
-            <button type="button" onclick="logout()" class="w-full mt-5 py-2.5 rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 text-xs font-bold">تسجيل الخروج</button>
-          </div>
-        </section>
+        <section id="tab-rooms" class="tab-sec space-y-2.5"></section>
+        <section id="tab-live" class="tab-sec hidden space-y-2.5"></section>
+        <section id="tab-moments" class="tab-sec hidden space-y-2.5"></section>
+        <section id="tab-games" class="tab-sec hidden space-y-2.5"></section>
+        <section id="tab-messages" class="tab-sec hidden space-y-2.5"></section>
+        <section id="tab-profile" class="tab-sec hidden space-y-2.5"></section>
       </main>
 
-      <nav class="fixed bottom-0 w-full max-w-md bg-[#140526]/95 border-t border-[#F5B82E]/30 px-1 py-1.5 grid grid-cols-6 z-40">
-        <button type="button" onclick="switchTab('rooms', this)" class="nav-btn flex flex-col items-center py-1 text-[#FFD700]"><span class="text-lg">🎙️</span><span class="text-[9px] font-bold mt-1">الغرف</span></button>
-        <button type="button" onclick="switchTab('live', this)" class="nav-btn flex flex-col items-center py-1 text-purple-300/70"><span class="text-lg">📹</span><span class="text-[9px] mt-1">مباشر</span></button>
-        <button type="button" onclick="switchTab('moments', this)" class="nav-btn flex flex-col items-center py-1 text-purple-300/70"><span class="text-lg">📸</span><span class="text-[9px] mt-1">لحظات</span></button>
-        <button type="button" onclick="switchTab('games', this)" class="nav-btn flex flex-col items-center py-1 text-purple-300/70"><span class="text-lg">🎮</span><span class="text-[9px] mt-1">ألعاب</span></button>
-        <button type="button" onclick="switchTab('messages', this)" class="nav-btn flex flex-col items-center py-1 text-purple-300/70"><span class="text-lg">💬</span><span class="text-[9px] mt-1">الرسائل</span></button>
-        <button type="button" onclick="switchTab('profile', this)" class="nav-btn flex flex-col items-center py-1 text-purple-300/70"><span class="text-lg">👤</span><span class="text-[9px] mt-1">حسابي</span></button>
+      <!-- الشريط السفلي للـ 6 أيقونات -->
+      <nav class="fixed bottom-0 w-full max-w-md bg-[#140526] border-t border-[#F5B82E]/30 py-1.5 grid grid-cols-6 z-40">
+        <button onclick="switchTab('rooms',this)" class="nav-b flex flex-col items-center text-[#FFD700]"><span class="text-lg">🎙️</span><span class="text-[9px] font-bold">الغرف</span></button>
+        <button onclick="switchTab('live',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">📹</span><span class="text-[9px] font-bold">مباشر</span></button>
+        <button onclick="switchTab('moments',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">📸</span><span class="text-[9px] font-bold">لحظات</span></button>
+        <button onclick="switchTab('games',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">🎮</span><span class="text-[9px] font-bold">ألعاب</span></button>
+        <button onclick="switchTab('messages',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">💬</span><span class="text-[9px] font-bold">الرسائل</span></button>
+        <button onclick="switchTab('profile',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">👤</span><span class="text-[9px] font-bold">حسابي</span></button>
       </nav>
     </div>
 
-    <!-- حاوية النوافذ المنبثقة (الغرف + الهدايا + لحظات) -->
+    <!-- حاوية النوافذ المنبثقة للغرف والهدايا -->
     <div id="modals-container"></div>
   </div>
 
-  <script src="app.js"></script>
+  <!-- ربط كل الملفات المستقلة ببعضها بالترتيب -->
+  <script src="auth.js"></script>
+  <script src="rooms.js"></script>
+  <script src="live.js"></script>
+  <script src="moments.js"></script>
+  <script src="games.js"></script>
+  <script src="messages.js"></script>
 </body>
 </html>
