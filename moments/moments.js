@@ -1,4 +1,4 @@
-const MOMENTS_STORAGE_KEY = 'hikawi_queen_moments_v1';
+const MOMENTS_STORAGE_KEY = 'hikawi_queen_moments_v3';
 
 const REACTIONS_LIST = [
   { key: 'like', label: 'أعجبني', emoji: '👍' },
@@ -8,9 +8,19 @@ const REACTIONS_LIST = [
   { key: 'angry', label: 'أغضبني', emoji: '😡' }
 ];
 
+const MOMENT_SUPPORT_GIFTS = [
+  { id: 'rose', name: 'وردة', price: 20, icon: '🌹' },
+  { id: 'heart', name: 'قلب', price: 50, icon: '❤️' },
+  { id: 'apple', name: 'تفاحة', price: 75, icon: '🍎' },
+  { id: 'crown', name: 'تاج', price: 250, icon: '👑' },
+  { id: 'falcon', name: 'صقر', price: 500, icon: '🦅' },
+  { id: 'car', name: 'سيارة', price: 1000, icon: '🏎️' }
+];
+
 const DEFAULT_MOMENTS = [
   {
     id: 'm_101',
+    authorId: 'queen_main',
     author: 'الملكة حكاوي',
     avatar: 'welcome.png',
     time: 'منذ 15 دقيقة',
@@ -19,6 +29,9 @@ const DEFAULT_MOMENTS = [
     likes: 18,
     liked: false,
     reaction: null,
+    supportTotal: 0,
+    giftsLog: [],
+    ownerAlerts: [],
     shares: 4,
     comments: [
       { id: 'c_1', author: 'أبو الفوارس', text: 'منورة الديوانية يا ملكة 🌟', time: 'منذ 10 دقائق' },
@@ -27,6 +40,7 @@ const DEFAULT_MOMENTS = [
   },
   {
     id: 'm_102',
+    authorId: 'abo_alfawares',
     author: 'أبو الفوارس',
     avatar: '',
     emoji: '🦁',
@@ -36,6 +50,9 @@ const DEFAULT_MOMENTS = [
     likes: 11,
     liked: false,
     reaction: null,
+    supportTotal: 0,
+    giftsLog: [],
+    ownerAlerts: [],
     shares: 2,
     comments: [
       { id: 'c_3', author: 'كابتن مصر', text: 'احجز لي مايك من بدري يا بطل', time: 'منذ 40 دقيقة' }
@@ -48,20 +65,18 @@ let pendingMomentImg = '';
 let openCommentsMap = {};
 let openMenuMap = {};
 let openReactionsPickerId = null;
+let openSupportBoxId = null;
 let editingMomentId = null;
+let lastGiftAlertBanner = '';
 let longPressTimer = null;
 let longPressTriggered = false;
 let momentsObserverAttached = false;
 
 function getActiveMomentUser() {
   if (typeof currentUser !== 'undefined' && currentUser && currentUser.name) {
-    return {
-      id: currentUser.id || 'guest_user',
-      name: currentUser.name,
-      av: currentUser.av || '👑'
-    };
+    return currentUser;
   }
-  return { id: 'guest_user', name: 'ضيف حكاوي', av: '👑' };
+  return { id: '809764', name: 'وليد', av: '👑', coins: 5000 };
 }
 
 function loadMomentsState() {
@@ -70,8 +85,8 @@ function loadMomentsState() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length) {
+        const validKeys = REACTIONS_LIST.map(r => r.key);
         momentsList = parsed.map(item => {
-          const validKeys = REACTIONS_LIST.map(r => r.key);
           let rx = item.reaction || (item.liked ? 'like' : null);
           if (rx === 'support') rx = 'heart';
           if (rx === 'happy' || rx === 'laugh') rx = 'love';
@@ -79,7 +94,10 @@ function loadMomentsState() {
           return {
             ...item,
             reaction: rx,
-            liked: !!rx
+            liked: !!rx,
+            supportTotal: Number(item.supportTotal || 0),
+            giftsLog: Array.isArray(item.giftsLog) ? item.giftsLog : [],
+            ownerAlerts: Array.isArray(item.ownerAlerts) ? item.ownerAlerts : []
           };
         });
         return;
@@ -144,6 +162,13 @@ function renderMomentsTab() {
   const u = getActiveMomentUser();
 
   sec.innerHTML = `
+    ${lastGiftAlertBanner ? `
+      <div class="rounded-2xl px-3 py-2 bg-[#2B0C52] border border-[#FFD700] flex items-center justify-between gap-2 shadow-lg">
+        <p class="text-[11px] font-black text-[#FFD700]">🔔 ${escapeMomentHtml(lastGiftAlertBanner)}</p>
+        <button type="button" onclick="dismissGiftAlertBanner()" class="text-xs text-purple-200 font-bold">✕</button>
+      </div>
+    ` : ''}
+
     <div class="royal-card rounded-2xl p-3 space-y-2.5">
       <div class="flex items-center gap-2">
         <div class="w-9 h-9 rounded-full bg-[#2A0D4E] border border-[#FFD700]/60 flex items-center justify-center text-lg shrink-0 overflow-hidden">
@@ -179,12 +204,49 @@ function renderMomentsTab() {
   `;
 }
 
+function dismissGiftAlertBanner() {
+  lastGiftAlertBanner = '';
+  renderMomentsTab();
+}
+
+function renderPublicGiftsFeedHtml(giftsLog) {
+  if (!Array.isArray(giftsLog) || !giftsLog.length) return '';
+  const recent = giftsLog.slice(-5).reverse();
+  return `
+    <div class="mx-3 p-2 rounded-xl bg-[#180630]/90 border border-[#FFD700]/25 space-y-1">
+      <div class="text-[10px] font-black text-[#FFD700]">🏆 هدايا الدعم على المنشور (تشجيع للمنشور):</div>
+      <div class="space-y-1">
+        ${recent.map(entry => `
+          <div class="text-[10px] text-purple-100 flex items-center justify-between gap-2 bg-black/25 rounded-lg px-2 py-1">
+            <span class="truncate"><strong class="text-[#FFD700]">${escapeMomentHtml(entry.sender)}</strong> رمى ${escapeMomentHtml(entry.icon)} <strong>${escapeMomentHtml(entry.giftName)}</strong> (قيمتها 🪙 ${Number(entry.price)})</span>
+            <span class="text-[9px] text-purple-300/70 shrink-0">${escapeMomentHtml(entry.time || 'الآن')}</span>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderOwnerAlertsHtml(isOwner, alertsArr) {
+  if (!isOwner || !Array.isArray(alertsArr) || !alertsArr.length) return '';
+  const latest = alertsArr.slice(-3).reverse();
+  return `
+    <div class="mx-3 p-2 rounded-xl bg-[#2A0B4E]/95 border border-[#FFD700]/50 space-y-1">
+      <div class="text-[10px] font-black text-[#FFD700]">🔔 إشعارات الهدايا لصاحب المنشور:</div>
+      ${latest.map(al => `
+        <div class="text-[10px] text-white leading-4">${escapeMomentHtml(al.message)}</div>
+      `).join('')}
+    </div>
+  `;
+}
+
 function renderSingleMomentCard(m) {
   const u = getActiveMomentUser();
   const isOwner = m.authorId === u.id || m.author === u.name;
   const isCommentsOpen = !!openCommentsMap[m.id];
   const isMenuOpen = !!openMenuMap[m.id];
   const isPickerOpen = openReactionsPickerId === m.id;
+  const isSupportOpen = openSupportBoxId === m.id;
   const isEditing = editingMomentId === m.id;
   const commentsArr = Array.isArray(m.comments) ? m.comments : [];
   const activeReactionKey = m.reaction || (m.liked ? 'like' : null);
@@ -205,24 +267,54 @@ function renderSingleMomentCard(m) {
           </div>
         </div>
 
-        ${isOwner ? `
-          <div class="relative">
-            <button type="button" onclick="toggleMomentMenu('${escapeMomentHtml(m.id)}')" class="w-8 h-8 rounded-full bg-[#240B44] hover:bg-[#341161] border border-[#FFD700]/25 text-[#FFD700] font-black text-sm flex items-center justify-center active:scale-95 transition" title="خيارات المنشور">
-              •••
-            </button>
-            <div class="${isMenuOpen ? '' : 'hidden'} absolute left-0 top-9 z-30 w-36 rounded-2xl bg-[#1D0738] border border-[#FFD700]/45 shadow-2xl py-1 overflow-hidden">
-              <button type="button" onclick="startEditMoment('${escapeMomentHtml(m.id)}')" class="w-full px-3 py-2 text-right text-xs font-bold text-white hover:bg-[#2E0D57] flex items-center gap-2">
-                <span>✏️</span>
-                <span>تعديل المنشور</span>
+        <div class="flex items-center gap-1.5 relative">
+          <button
+            type="button"
+            onclick="toggleMomentSupport('${escapeMomentHtml(m.id)}')"
+            title="دعم المنشور بهدية"
+            class="px-2.5 h-8 rounded-full bg-[#2B0C52] hover:bg-[#3A116E] border border-[#FFD700]/45 text-[#FFD700] font-black text-[11px] flex items-center gap-1 active:scale-95 transition"
+          >
+            <span>🎁</span>
+            <span>دعم</span>
+          </button>
+
+          ${isOwner ? `
+            <div class="relative">
+              <button type="button" onclick="toggleMomentMenu('${escapeMomentHtml(m.id)}')" class="w-8 h-8 rounded-full bg-[#240B44] hover:bg-[#341161] border border-[#FFD700]/25 text-[#FFD700] font-black text-sm flex items-center justify-center active:scale-95 transition" title="خيارات المنشور">
+                •••
               </button>
-              <button type="button" onclick="deleteMoment('${escapeMomentHtml(m.id)}')" class="w-full px-3 py-2 text-right text-xs font-bold text-red-300 hover:bg-red-500/15 flex items-center gap-2">
-                <span>🗑️</span>
-                <span>حذف المنشور</span>
-              </button>
+              <div class="${isMenuOpen ? '' : 'hidden'} absolute left-0 top-9 z-30 w-36 rounded-2xl bg-[#1D0738] border border-[#FFD700]/45 shadow-2xl py-1 overflow-hidden">
+                <button type="button" onclick="startEditMoment('${escapeMomentHtml(m.id)}')" class="w-full px-3 py-2 text-right text-xs font-bold text-white hover:bg-[#2E0D57] flex items-center gap-2">
+                  <span>✏️</span>
+                  <span>تعديل المنشور</span>
+                </button>
+                <button type="button" onclick="deleteMoment('${escapeMomentHtml(m.id)}')" class="w-full px-3 py-2 text-right text-xs font-bold text-red-300 hover:bg-red-500/15 flex items-center gap-2">
+                  <span>🗑️</span>
+                  <span>حذف المنشور</span>
+                </button>
+              </div>
             </div>
-          </div>
-        ` : ''}
+          ` : ''}
+        </div>
       </div>
+
+      ${isSupportOpen ? `
+        <div class="mx-3 p-2 rounded-2xl bg-[#1A0636] border border-[#FFD700]/50 space-y-1.5 shadow-xl">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-black text-[#FFD700]">🎁 صندوق دعم المنشور (رصيدك: 🪙 ${Number(u.coins || 0).toLocaleString()})</span>
+            <button type="button" onclick="toggleMomentSupport('${escapeMomentHtml(m.id)}')" class="text-[11px] text-purple-300 font-bold">✕</button>
+          </div>
+          <div class="grid grid-cols-3 gap-1">
+            ${MOMENT_SUPPORT_GIFTS.map(g => `
+              <button type="button" onclick="sendMomentGift('${escapeMomentHtml(m.id)}', '${g.id}')" class="p-1.5 rounded-xl bg-[#280A4D] hover:bg-[#370E69] border border-[#FFD700]/30 text-center active:scale-95 transition">
+                <div class="text-base leading-none">${g.icon}</div>
+                <div class="text-[10px] font-black text-white mt-0.5">${g.name}</div>
+                <div class="text-[9px] font-bold text-[#FFD700]">🪙 ${g.price}</div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
 
       ${isEditing ? `
         <div class="px-3 space-y-2">
@@ -240,8 +332,14 @@ function renderSingleMomentCard(m) {
         </div>
       ` : ''}
 
+      ${renderOwnerAlertsHtml(isOwner, m.ownerAlerts)}
+      ${renderPublicGiftsFeedHtml(m.giftsLog)}
+
       <div class="px-3 flex items-center justify-between text-[11px] text-purple-300/90 pt-0.5">
-        <span>${reactionMeta.emoji === '🤍' ? '👍' : reactionMeta.emoji} ${m.likes || 0} تفاعل</span>
+        <div class="flex items-center gap-2.5">
+          <span>${reactionMeta.emoji === '🤍' ? '👍' : reactionMeta.emoji} ${m.likes || 0} تفاعل</span>
+          <span class="text-[#FFD700] font-bold">🎁 ${Number(m.supportTotal || 0)} هدية دعم</span>
+        </div>
         <div class="flex gap-3">
           <button type="button" onclick="toggleMomentComments('${escapeMomentHtml(m.id)}')" class="hover:text-[#FFD700]">💬 ${commentsArr.length} تعليق</button>
           <span>↗️ ${m.shares || 0} مشاركة</span>
@@ -261,10 +359,11 @@ function renderSingleMomentCard(m) {
 
           <button
             type="button"
-            onpointerdown="startReactionLongPress('${escapeMomentHtml(m.id)}')"
-            onpointerup="endReactionLongPress('${escapeMomentHtml(m.id)}')"
+            onpointerdown="startReactionLongPress(event, '${escapeMomentHtml(m.id)}')"
+            onpointerup="endReactionLongPress(event, '${escapeMomentHtml(m.id)}')"
             onpointercancel="cancelReactionLongPress()"
             oncontextmenu="openReactionsPicker(event, '${escapeMomentHtml(m.id)}')"
+            style="-webkit-touch-callout: none; touch-action: manipulation;"
             class="w-full py-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition select-none ${activeReactionKey ? 'text-[#FFD700] bg-[#2D0E54]' : 'text-purple-200 hover:bg-white/5'}"
           >
             <span>${activeReactionKey ? reactionMeta.emoji : '🤍'}</span>
@@ -307,8 +406,64 @@ function renderSingleMomentCard(m) {
   `;
 }
 
+function toggleMomentSupport(id) {
+  openReactionsPickerId = null;
+  openMenuMap = {};
+  openSupportBoxId = openSupportBoxId === id ? null : id;
+  renderMomentsTab();
+}
+
+function sendMomentGift(momentId, giftId) {
+  const gift = MOMENT_SUPPORT_GIFTS.find(g => g.id === giftId);
+  const item = momentsList.find(x => x.id === momentId);
+  if (!gift || !item) return;
+
+  const u = getActiveMomentUser();
+  if (Number(u.coins || 0) < gift.price) {
+    alert('رصيد الكوينز غير كافٍ، اضغط على + في الأعلى لشحن الكوينز');
+    return;
+  }
+
+  u.coins = Number(u.coins) - gift.price;
+  if (typeof saveUserState === 'function') saveUserState();
+  if (typeof syncUserUI === 'function') syncUserUI();
+
+  if (!Array.isArray(item.giftsLog)) item.giftsLog = [];
+  if (!Array.isArray(item.ownerAlerts)) item.ownerAlerts = [];
+
+  const alertText = `${u.name} رمى عليك ${gift.icon} ${gift.name} في المنشور وقيمتها 🪙 ${gift.price} كوينز`;
+  lastGiftAlertBanner = alertText;
+
+  item.ownerAlerts.push({
+    id: 'al_' + Date.now(),
+    sender: u.name,
+    giftName: gift.name,
+    icon: gift.icon,
+    price: gift.price,
+    message: alertText,
+    time: 'الآن'
+  });
+
+  item.giftsLog.push({
+    id: 'gl_' + Date.now(),
+    sender: u.name,
+    giftName: gift.name,
+    icon: gift.icon,
+    price: gift.price,
+    time: 'الآن'
+  });
+
+  item.supportTotal = Number(item.supportTotal || 0) + 1;
+  openSupportBoxId = null;
+
+  saveMomentsState();
+  renderMomentsTab();
+  alert(`🔔 إشعار لصاحب المنشور: ${alertText}`);
+}
+
 function toggleMomentMenu(id) {
   openReactionsPickerId = null;
+  openSupportBoxId = null;
   const nextState = !openMenuMap[id];
   openMenuMap = {};
   if (nextState) openMenuMap[id] = true;
@@ -347,15 +502,17 @@ function saveEditMoment(id) {
   renderMomentsTab();
 }
 
-function startReactionLongPress(id) {
+function startReactionLongPress(event, id) {
+  if (event && event.button === 2) return;
   longPressTriggered = false;
   cancelReactionLongPress();
   longPressTimer = setTimeout(() => {
     longPressTriggered = true;
     openMenuMap = {};
+    openSupportBoxId = null;
     openReactionsPickerId = id;
     renderMomentsTab();
-  }, 380);
+  }, 350);
 }
 
 function cancelReactionLongPress() {
@@ -370,14 +527,16 @@ function openReactionsPicker(event, id) {
   cancelReactionLongPress();
   longPressTriggered = true;
   openMenuMap = {};
+  openSupportBoxId = null;
   openReactionsPickerId = openReactionsPickerId === id ? null : id;
   renderMomentsTab();
 }
 
-function endReactionLongPress(id) {
+function endReactionLongPress(event, id) {
   cancelReactionLongPress();
   if (longPressTriggered) {
     longPressTriggered = false;
+    if (event) event.preventDefault();
     return;
   }
   if (openReactionsPickerId === id) {
@@ -443,6 +602,9 @@ function publishMoment() {
     likes: 0,
     liked: false,
     reaction: null,
+    supportTotal: 0,
+    giftsLog: [],
+    ownerAlerts: [],
     shares: 0,
     comments: []
   };
@@ -473,6 +635,7 @@ function toggleMomentLike(id) {
 function toggleMomentComments(id) {
   openReactionsPickerId = null;
   openMenuMap = {};
+  openSupportBoxId = null;
   openCommentsMap[id] = !openCommentsMap[id];
   renderMomentsTab();
   if (openCommentsMap[id]) {
