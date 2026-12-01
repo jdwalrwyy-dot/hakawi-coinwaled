@@ -2,10 +2,9 @@ const MOMENTS_STORAGE_KEY = 'hikawi_queen_moments_v1';
 
 const REACTIONS_LIST = [
   { key: 'like', label: 'أعجبني', emoji: '👍' },
-  { key: 'support', label: 'أدعم', emoji: '❤️' },
-  { key: 'happy', label: 'فرحان', emoji: '🥳' },
-  { key: 'laugh', label: 'يضحك', emoji: '😂' },
-  { key: 'sad', label: 'زعلان', emoji: '😢' },
+  { key: 'love', label: 'أحببته', emoji: '🥰' },
+  { key: 'heart', label: 'قلب', emoji: '❤️' },
+  { key: 'sad', label: 'أحزنني', emoji: '😢' },
   { key: 'angry', label: 'أغضبني', emoji: '😡' }
 ];
 
@@ -19,7 +18,7 @@ const DEFAULT_MOMENTS = [
     image: 'welcome.png',
     likes: 18,
     liked: false,
-    reaction: 'like',
+    reaction: null,
     shares: 4,
     comments: [
       { id: 'c_1', author: 'أبو الفوارس', text: 'منورة الديوانية يا ملكة 🌟', time: 'منذ 10 دقائق' },
@@ -36,7 +35,7 @@ const DEFAULT_MOMENTS = [
     image: '',
     likes: 11,
     liked: false,
-    reaction: 'like',
+    reaction: null,
     shares: 2,
     comments: [
       { id: 'c_3', author: 'كابتن مصر', text: 'احجز لي مايك من بدري يا بطل', time: 'منذ 40 دقيقة' }
@@ -71,11 +70,18 @@ function loadMomentsState() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length) {
-        momentsList = parsed.map(item => ({
-          ...item,
-          reaction: item.reaction || (item.liked ? 'like' : null),
-          liked: !!(item.liked || item.reaction)
-        }));
+        momentsList = parsed.map(item => {
+          const validKeys = REACTIONS_LIST.map(r => r.key);
+          let rx = item.reaction || (item.liked ? 'like' : null);
+          if (rx === 'support') rx = 'heart';
+          if (rx === 'happy' || rx === 'laugh') rx = 'love';
+          if (rx && !validKeys.includes(rx)) rx = 'like';
+          return {
+            ...item,
+            reaction: rx,
+            liked: !!rx
+          };
+        });
         return;
       }
     }
@@ -211,7 +217,7 @@ function renderSingleMomentCard(m) {
               </button>
               <button type="button" onclick="deleteMoment('${escapeMomentHtml(m.id)}')" class="w-full px-3 py-2 text-right text-xs font-bold text-red-300 hover:bg-red-500/15 flex items-center gap-2">
                 <span>🗑️</span>
-                <span>حذف</span>
+                <span>حذف المنشور</span>
               </button>
             </div>
           </div>
@@ -244,11 +250,11 @@ function renderSingleMomentCard(m) {
 
       <div class="px-2 py-1.5 border-t border-purple-500/20 bg-[#140526]/60 rounded-b-2xl grid grid-cols-3 gap-1 relative">
         <div class="relative flex">
-          <div class="${isPickerOpen ? '' : 'hidden'} absolute bottom-11 right-0 z-40 flex items-center gap-1 bg-[#1F083D] border border-[#FFD700]/60 rounded-full px-2 py-1 shadow-2xl">
+          <div class="${isPickerOpen ? '' : 'hidden'} absolute bottom-11 right-0 z-40 flex items-center gap-1 bg-[#1F083D] border border-[#FFD700]/60 rounded-full px-2.5 py-1.5 shadow-2xl">
             ${REACTIONS_LIST.map(r => `
-              <button type="button" onclick="selectMomentReaction('${escapeMomentHtml(m.id)}', '${r.key}')" title="${r.label}" class="w-8 h-8 rounded-full hover:bg-white/15 active:scale-125 transition flex flex-col items-center justify-center">
+              <button type="button" onclick="selectMomentReaction('${escapeMomentHtml(m.id)}', '${r.key}')" title="${r.label}" class="px-1.5 py-1 rounded-full hover:bg-white/15 active:scale-110 transition flex flex-col items-center justify-center shrink-0">
                 <span class="text-base leading-none">${r.emoji}</span>
-                <span class="text-[8px] text-purple-100 mt-0.5 leading-none">${r.label}</span>
+                <span class="text-[9px] font-bold text-purple-100 mt-0.5 leading-none whitespace-nowrap">${r.label}</span>
               </button>
             `).join('')}
           </div>
@@ -257,7 +263,6 @@ function renderSingleMomentCard(m) {
             type="button"
             onpointerdown="startReactionLongPress('${escapeMomentHtml(m.id)}')"
             onpointerup="endReactionLongPress('${escapeMomentHtml(m.id)}')"
-            onpointerleave="cancelReactionLongPress()"
             onpointercancel="cancelReactionLongPress()"
             oncontextmenu="openReactionsPicker(event, '${escapeMomentHtml(m.id)}')"
             class="w-full py-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition select-none ${activeReactionKey ? 'text-[#FFD700] bg-[#2D0E54]' : 'text-purple-200 hover:bg-white/5'}"
@@ -350,7 +355,7 @@ function startReactionLongPress(id) {
     openMenuMap = {};
     openReactionsPickerId = id;
     renderMomentsTab();
-  }, 420);
+  }, 380);
 }
 
 function cancelReactionLongPress() {
@@ -376,8 +381,6 @@ function endReactionLongPress(id) {
     return;
   }
   if (openReactionsPickerId === id) {
-    openReactionsPickerId = null;
-    renderMomentsTab();
     return;
   }
   toggleMomentLike(id);
