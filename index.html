@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <title>حكاوي كوين | Hikawi Queen</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet">
@@ -11,7 +12,7 @@
     body { background: #0D041A; color: #fff; margin: 0; overflow-x: hidden; user-select: none; }
     .gold-gradient { background: linear-gradient(135deg, #FFD700, #F5B82E, #D99B16); }
     .gold-text { background: linear-gradient(180deg, #FFF5B8, #FFD700, #D99614); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    .royal-card { background: linear-gradient(145deg, rgba(42,13,78,.9), rgba(20,6,40,.96)); border: 1px solid rgba(245,184,46,.3); }
+    .royal-card { background: linear-gradient(145deg, rgba(42,13,78,.92), rgba(20,6,40,.97)); border: 1px solid rgba(245,184,46,.35); }
     .gold-glow { box-shadow: 0 0 16px rgba(255,215,0,.4); }
     @keyframes targetHit { 0%,100%{transform:scale(1)} 50%{transform:scale(1.25);box-shadow:0 0 22px #FFD700} }
     .mic-hit { animation: targetHit .6s ease 2; }
@@ -21,22 +22,27 @@
 <body class="flex justify-center">
   <div id="app" class="w-full max-w-md h-[100dvh] relative flex flex-col bg-[#0D041A] overflow-hidden">
 
-    <!-- حاوية شاشات الدخول والتسجيل (يديرها ملف auth.js) -->
     <div id="auth-container"></div>
 
-    <!-- التطبيق الرئيسي -->
     <div id="main-app" class="hidden flex-1 flex flex-col h-[100dvh]">
       <header class="px-3 py-2 bg-[#16062C] border-b border-[#F5B82E]/25 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2">
           <img src="welcome.png" class="w-9 h-9 rounded-full object-cover object-top border border-[#FFD700]" />
           <div><h1 class="text-sm font-black gold-text">حكاوي كوين</h1><p id="u-id" class="text-[10px] text-purple-300"></p></div>
         </div>
-        <button onclick="addCoins()" class="bg-[#260B47] border border-[#FFD700]/40 px-2.5 py-1 rounded-full text-xs font-black text-[#FFD700]">🪙 <span id="u-coins">5,000</span> +</button>
+        <button type="button" onclick="addCoins()" class="bg-[#260B47] border border-[#FFD700]/40 px-2.5 py-1 rounded-full text-xs font-black text-[#FFD700]">🪙 <span id="u-coins">5,000</span> +</button>
       </header>
 
-      <!-- محتوى كل أيقونة في قسم مستقل -->
       <main class="flex-1 overflow-y-auto pb-20 px-3 pt-2.5">
-        <section id="tab-rooms" class="tab-sec space-y-2.5"></section>
+        <!-- قسم الغرف الصوتية مدمج وجاهز مباشرة -->
+        <section id="tab-rooms" class="tab-sec space-y-2.5">
+          <div class="flex justify-between items-center">
+            <span class="text-xs font-black text-[#FFD700]">🎙️ الغرف الصوتية</span>
+            <button type="button" onclick="openCreateRoom()" class="px-3.5 py-1.5 rounded-xl gold-gradient text-[#1A0833] text-xs font-black gold-glow">+ إنشاء غرفة</button>
+          </div>
+          <div id="rooms-grid" class="grid grid-cols-2 gap-2.5"></div>
+        </section>
+
         <section id="tab-live" class="tab-sec hidden space-y-2.5"></section>
         <section id="tab-moments" class="tab-sec hidden space-y-2.5"></section>
         <section id="tab-games" class="tab-sec hidden space-y-2.5"></section>
@@ -44,27 +50,25 @@
         <section id="tab-profile" class="tab-sec hidden space-y-2.5"></section>
       </main>
 
-      <!-- الشريط السفلي للـ 6 أيقونات -->
       <nav class="fixed bottom-0 w-full max-w-md bg-[#140526] border-t border-[#F5B82E]/30 py-1.5 grid grid-cols-6 z-40">
-        <button onclick="switchTab('rooms',this)" class="nav-b flex flex-col items-center text-[#FFD700]"><span class="text-lg">🎙️</span><span class="text-[9px] font-bold">الغرف</span></button>
-        <button onclick="switchTab('live',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">📹</span><span class="text-[9px] font-bold">مباشر</span></button>
-        <button onclick="switchTab('moments',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">📸</span><span class="text-[9px] font-bold">لحظات</span></button>
-        <button onclick="switchTab('games',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">🎮</span><span class="text-[9px] font-bold">ألعاب</span></button>
-        <button onclick="switchTab('messages',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">💬</span><span class="text-[9px] font-bold">الرسائل</span></button>
-        <button onclick="switchTab('profile',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">👤</span><span class="text-[9px] font-bold">حسابي</span></button>
+        <button type="button" onclick="switchTab('rooms',this)" class="nav-b flex flex-col items-center text-[#FFD700]"><span class="text-lg">🎙️</span><span class="text-[9px] font-bold">الغرف</span></button>
+        <button type="button" onclick="switchTab('live',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">📹</span><span class="text-[9px] font-bold">مباشر</span></button>
+        <button type="button" onclick="switchTab('moments',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">📸</span><span class="text-[9px] font-bold">لحظات</span></button>
+        <button type="button" onclick="switchTab('games',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">🎮</span><span class="text-[9px] font-bold">ألعاب</span></button>
+        <button type="button" onclick="switchTab('messages',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">💬</span><span class="text-[9px] font-bold">الرسائل</span></button>
+        <button type="button" onclick="switchTab('profile',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">👤</span><span class="text-[9px] font-bold">حسابي</span></button>
       </nav>
     </div>
 
-    <!-- حاوية النوافذ المنبثقة للغرف والهدايا -->
     <div id="modals-container"></div>
   </div>
 
-  <!-- ربط كل الملفات المستقلة ببعضها بالترتيب -->
-  <script src="auth.js"></script>
-  <script src="rooms.js"></script>
-  <script src="live.js"></script>
-  <script src="moments.js"></script>
-  <script src="games.js"></script>
-  <script src="messages.js"></script>
+  <!-- إضافة ?v=99 لكسر كاش المتصفح وإجباره على تحميل أحدث نسخة من الملفات -->
+  <script src="auth.js?v=99"></script>
+  <script src="rooms.js?v=99"></script>
+  <script src="live.js?v=99"></script>
+  <script src="moments.js?v=99"></script>
+  <script src="games.js?v=99"></script>
+  <script src="messages.js?v=99"></script>
 </body>
 </html>
