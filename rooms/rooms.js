@@ -1,27 +1,55 @@
 (function () {
-  var ROOMS_STORAGE_KEY = 'hikawi_queen_rooms_v1';
+  var ROOMS_STORAGE_KEY = 'hikawi_queen_rooms_v3';
+  var REPORTS_STORAGE_KEY = 'hikawi_queen_reports_v1';
+  var BIG_GIFT_THRESHOLD = 250;
 
   var DEFAULT_ROOMS = [
-    { id: 1001, title: 'ديوانية حكاوي كوين', mics: 10, host: 'الملكة حكاوي', av: '👸', img: 'welcome.png' },
-    { id: 1002, title: 'سهرة الصعيد والجدعان', mics: 15, host: 'أبو الفوارس', av: '🦁', img: '' },
-    { id: 1003, title: 'مجلس الملوك VIP', mics: 5, host: 'كابتن مصر', av: '🦅', img: '' },
-    { id: 1004, title: 'سهرة النجوم 25 مايك', mics: 25, host: 'نور الهدى', av: '🦋', img: '' },
-    { id: 1005, title: 'قعدة القرين والشرقية', mics: 10, host: 'وليد الصعيدي', av: '👑', img: '' },
-    { id: 1006, title: 'ليلة الطرب والمواويل', mics: 10, host: 'صوت الليل', av: '🎙️', img: '' }
+    { id: 1001, title: 'ديوانية حكاوي كوين', mics: 10, theme: 'queen', img: 'welcome.png', host: { id: 'host_1001', name: 'الملكة حكاوي', av: '👸' } },
+    { id: 1002, title: 'سهرة الصعيد والجدعان', mics: 15, theme: 'gold', img: '', host: { id: 'host_1002', name: 'أبو الفوارس', av: '🦁' } },
+    { id: 1003, title: 'مجلس الملوك VIP', mics: 5, theme: 'crimson', img: '', host: { id: 'host_1003', name: 'كابتن مصر', av: '🦅' } },
+    { id: 1004, title: 'سهرة النجوم 25 مايك', mics: 25, theme: 'neon', img: '', host: { id: 'host_1004', name: 'نور الهدى', av: '🦋' } },
+    { id: 1005, title: 'قعدة القرين والشرقية', mics: 10, theme: 'emerald', img: '', host: { id: 'host_1005', name: 'وليد الصعيدي', av: '👑' } },
+    { id: 1006, title: 'ليلة الطرب والمواويل', mics: 10, theme: 'blue', img: '', host: { id: 'host_1006', name: 'صوت الليل', av: '🎙️' } }
+  ];
+
+  var ROOM_THEMES = [
+    { id: 'queen', name: 'الملكة حكاوي', bg: 'from-[#230945] via-[#130426] to-[#090212]', prev: 'bg-gradient-to-br from-[#4A148C] to-[#1A0536]' },
+    { id: 'gold', name: 'القصر الذهبي', bg: 'from-[#3D2606] via-[#1F1104] to-[#0D0502]', prev: 'bg-gradient-to-br from-[#B8860B] to-[#2B1803]' },
+    { id: 'neon', name: 'ليلة النيون', bg: 'from-[#18084A] via-[#2B0945] to-[#090214]', prev: 'bg-gradient-to-br from-[#B026FF] to-[#140533]' },
+    { id: 'emerald', name: 'زمرد الشرق', bg: 'from-[#06362D] via-[#071F24] to-[#040D12]', prev: 'bg-gradient-to-br from-[#0D9488] to-[#042F2E]' },
+    { id: 'crimson', name: 'مخمل ملكي', bg: 'from-[#4A0822] via-[#240516] to-[#0F0209]', prev: 'bg-gradient-to-br from-[#BE123C] to-[#2E0412]' },
+    { id: 'blue', name: 'سماء الليل', bg: 'from-[#0B1D4D] via-[#0B0D2E] to-[#050514]', prev: 'bg-gradient-to-br from-[#1D4ED8] to-[#0A0F2C]' }
   ];
 
   var ROOM_GIFTS = [
-    { name: 'وردة', price: 20, icon: '🌹' },
-    { name: 'قلب', price: 50, icon: '❤️' },
-    { name: 'تاج', price: 250, icon: '👑' },
-    { name: 'سيارة', price: 1000, icon: '🏎️' }
+    { name: 'وردة الذهب', price: 20, icon: '🌹' },
+    { name: 'قلب الياقوت', price: 50, icon: '❤️' },
+    { name: 'مايك الألماس', price: 150, icon: '🎙️' },
+    { name: 'تاج الملكة', price: 300, icon: '👑' },
+    { name: 'صقر الذهب', price: 500, icon: '🦅' },
+    { name: 'سيارة ملكية', price: 1000, icon: '🏎️' },
+    { name: 'يخت الملوك', price: 2500, icon: '🛥️' },
+    { name: 'قصر حكاوي', price: 5000, icon: '🏰' }
+  ];
+
+  var REPORT_REASONS = [
+    'محتوى غير لائق أو مخالف',
+    'إزعاج أو سبام مستمر',
+    'إساءة أو مضايقة',
+    'احتيال أو انتحال شخصية',
+    'سبب آخر'
   ];
 
   var roomsArr = [];
   var activeRoom = null;
   var roomMics = [];
+  var micMuted = false;
   var selectedGiftIdx = 0;
+  var giftTarget = { type: 'host', idx: 0, label: '👑 المضيف' };
+  var inspectedMicIdx = null;
+  var reportContext = null;
   var roomObserverAttached = false;
+  var marqueeTimer = null;
 
   function esc(s) {
     return String(s || '')
@@ -32,7 +60,9 @@
   }
 
   function getUser() {
-    if (window.currentUser && window.currentUser.name) return window.currentUser;
+    if (window.currentUser && window.currentUser.name) {
+      return window.currentUser;
+    }
     window.currentUser = { id: '809764', name: 'وليد', av: '👑', coins: 5000 };
     return window.currentUser;
   }
@@ -57,7 +87,43 @@
     } catch (e) {}
   }
 
-  function ensureRoomsStructure() {
+  function saveReportEntry(entry) {
+    try {
+      var raw = localStorage.getItem(REPORTS_STORAGE_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(list)) list = [];
+      list.unshift(entry);
+      localStorage.setItem(REPORTS_STORAGE_KEY, JSON.stringify(list.slice(0, 50)));
+    } catch (e) {}
+  }
+
+  function ensureMarqueeStyles() {
+    if (document.getElementById('hikawi-room-extra-style')) return;
+    var st = document.createElement('style');
+    st.id = 'hikawi-room-extra-style';
+    st.innerHTML = `
+      @keyframes hikawiMarqueeSlide {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(110%); }
+      }
+      .hikawi-marquee-run {
+        display: inline-flex;
+        align-items: center;
+        white-space: nowrap;
+        animation: hikawiMarqueeSlide 6.5s linear 1;
+      }
+      @keyframes micPulseRing {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(255, 215, 0, 0.55); }
+        50% { box-shadow: 0 0 0 6px rgba(255, 215, 0, 0); }
+      }
+      .mic-live-pulse {
+        animation: micPulseRing 1.6s infinite;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function ensureRoomsSection() {
     var sec = document.getElementById('tab-rooms');
     if (!sec) return null;
 
@@ -74,6 +140,7 @@
   }
 
   function ensureRoomModals() {
+    ensureMarqueeStyles();
     var box = document.getElementById('modals-container');
     if (!box) {
       box = document.createElement('div');
@@ -91,11 +158,11 @@
           <h3 class="text-base font-black gold-text text-center">إنشاء غرفة صوتية</h3>
           <input id="r-title" type="text" placeholder="اسم الغرفة..." class="w-full bg-[#16062C] border border-[#F5B82E]/40 rounded-xl px-3 py-2 text-white text-sm outline-none" />
           <select id="r-mics" class="w-full bg-[#16062C] border border-[#F5B82E]/40 rounded-xl px-3 py-2 text-white text-xs">
-            <option value="5">5 مايكات</option>
-            <option value="10" selected>10 مايكات</option>
-            <option value="15">15 مايك</option>
-            <option value="20">20 مايك</option>
-            <option value="25">25 مايك</option>
+            <option value="5">5 مايكات (صف واحد)</option>
+            <option value="10" selected>10 مايكات (صفين × 5)</option>
+            <option value="15">15 مايك (3 صفوف × 5)</option>
+            <option value="20">20 مايك (4 صفوف × 5)</option>
+            <option value="25">25 مايك (5 صفوف × 5)</option>
           </select>
           <button type="button" onclick="createNewRoom()" class="w-full py-2.5 rounded-xl gold-gradient text-[#1A0833] font-black text-sm">🚀 افتح الغرفة</button>
         </div>
@@ -108,28 +175,120 @@
       roomEl.id = 'room-screen';
       roomEl.className = 'hidden fixed inset-0 z-50 w-full max-w-md mx-auto h-[100dvh] flex flex-col justify-between bg-gradient-to-b from-[#230945] via-[#130426] to-[#090212] overflow-hidden';
       roomEl.innerHTML = `
+        <img id="room-bg-cover" src="" class="hidden absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none" />
         <div id="fly-layer" class="absolute inset-0 z-50 pointer-events-none overflow-hidden"></div>
+
+        <div id="big-gift-marquee" class="hidden absolute top-12 inset-x-0 z-40 pointer-events-none overflow-hidden bg-gradient-to-r from-[#4A148C]/95 via-[#7B1FA2]/95 to-[#4A148C]/95 border-y border-[#FFD700] py-1.5 shadow-xl">
+          <div id="marquee-track" class="hikawi-marquee-run text-xs font-black text-[#FFD700] px-4"></div>
+        </div>
+
+        <div id="gift-banner" class="hidden absolute top-20 inset-x-3 z-40 pointer-events-none flex justify-center">
+          <div class="bg-[#2D0E54]/95 border border-[#FFD700] rounded-full px-4 py-1 text-[11px] font-black text-[#FFD700] shadow-lg" id="banner-txt"></div>
+        </div>
+
         <div class="relative z-10 px-3 py-2 flex justify-between items-center border-b border-[#F5B82E]/20 bg-[#140526]/90 shrink-0">
-          <div>
-            <h2 id="r-head" class="text-xs font-black text-white"></h2>
-            <p id="r-sub" class="text-[10px] text-purple-300"></p>
+          <div class="flex items-center gap-2 overflow-hidden">
+            <img id="room-header-cover" src="welcome.png" onerror="this.style.display='none'" class="w-8 h-8 rounded-xl object-cover border border-[#FFD700] shrink-0" />
+            <div class="overflow-hidden">
+              <h2 id="r-head" class="text-xs font-black text-white truncate"></h2>
+              <p id="r-sub" class="text-[10px] text-purple-300"></p>
+            </div>
           </div>
-          <button type="button" onclick="leaveRoom()" class="px-2.5 py-1 rounded-full bg-red-500/20 text-red-300 font-bold text-xs">خروج ✕</button>
+          <div class="flex gap-1.5 shrink-0">
+            <button type="button" onclick="openRoomReportModal()" title="إبلاغ عن الغرفة" class="px-2 h-8 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-black">🚩 بلاغ</button>
+            <button type="button" onclick="openRoomSet()" class="w-8 h-8 rounded-full bg-[#2A0D4E] border border-[#FFD700]/40 text-xs">⚙️</button>
+            <button type="button" onclick="leaveRoom()" class="w-8 h-8 rounded-full bg-red-500/20 text-red-300 font-bold text-xs">✕</button>
+          </div>
         </div>
 
-        <div class="relative z-10 flex-1 px-2 pt-3 pb-2 overflow-y-auto space-y-3">
-          <div class="flex flex-col items-center">
-            <div id="slot-host" class="w-12 h-12 rounded-full bg-[#2A0D4E] border-2 border-[#FFD700] flex items-center justify-center text-2xl shadow-lg">👑</div>
-            <span id="host-name-lbl" class="text-[10px] font-black text-[#FFD700] mt-1"></span>
-          </div>
-          <div id="mics-grid" class="w-full grid grid-cols-5 gap-y-2 gap-x-1"></div>
+        <div class="relative z-10 flex-1 px-2 pt-2 pb-1 flex flex-col items-center justify-start overflow-y-auto">
+          <div id="host-slot" class="mb-2 flex flex-col items-center"></div>
+          <div id="mics-grid" class="w-full grid grid-cols-5 gap-y-1.5 gap-x-1"></div>
         </div>
 
-        <div class="relative z-20 p-2.5 bg-[#120424]/95 border-t border-[#F5B82E]/25 space-y-2 shrink-0">
-          <div class="grid grid-cols-4 gap-1.5">
-            ${ROOM_GIFTS.map(function (g, i) {
-              return `<button type="button" onclick="sendRoomGift(${i})" class="py-1.5 px-1 rounded-xl bg-[#240B44] border border-[#FFD700]/30 text-center active:scale-95 transition"><div class="text-base leading-none">${g.icon}</div><div class="text-[9px] font-bold text-white mt-0.5">${g.name}</div><div class="text-[9px] text-[#FFD700]">🪙 ${g.price}</div></button>`;
-            }).join('')}
+        <div id="mic-user-sheet" class="hidden absolute inset-x-3 bottom-16 z-30 bg-[#1B0736]/98 border border-[#FFD700]/60 rounded-2xl p-3 space-y-2 shadow-2xl">
+          <div class="flex items-center justify-between border-b border-purple-500/25 pb-1.5">
+            <span id="mic-sheet-title" class="text-xs font-black text-[#FFD700]"></span>
+            <button type="button" onclick="closeMicUserSheet()" class="w-6 h-6 rounded-full bg-white/10 text-xs font-bold">✕</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="mic-sheet-gift-btn" class="py-2 px-2.5 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">🎁 إرسال هدية</button>
+            <button type="button" id="mic-sheet-report-btn" class="py-2 px-2.5 rounded-xl bg-red-600/85 border border-red-300/40 text-white text-xs font-black">🚩 إبلاغ عن المستخدم</button>
+          </div>
+        </div>
+
+        <div class="relative z-10 px-3 pb-1 shrink-0">
+          <div id="chat-list" class="h-[52px] max-h-[52px] overflow-y-auto space-y-0.5 flex flex-col justify-end"></div>
+        </div>
+
+        <div class="relative z-20 px-3 py-2 bg-[#120424]/95 border-t border-[#F5B82E]/25 flex items-center gap-2 shrink-0">
+          <form onsubmit="sendRoomChat(event)" class="flex-1 flex bg-[#230945] rounded-full px-3 py-1.5">
+            <input id="chat-inp" type="text" placeholder="اكتب رسالة..." class="flex-1 bg-transparent text-white text-xs outline-none" />
+            <button type="submit" class="text-[#FFD700] font-black text-xs">إرسال</button>
+          </form>
+          <button type="button" id="mute-btn" onclick="toggleMute()" class="w-9 h-9 rounded-full bg-[#230945]">🎙️</button>
+          <button type="button" id="gift-btn" onclick="openGifts()" class="w-10 h-10 rounded-full gold-gradient text-[#1A0833] font-black">🎁</button>
+        </div>
+
+        <div id="report-modal" class="hidden absolute inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div class="royal-card w-full max-w-sm rounded-3xl p-4 space-y-3 border border-[#FFD700]/60">
+            <div class="flex items-center justify-between border-b border-purple-500/25 pb-2">
+              <h3 id="report-modal-title" class="text-sm font-black text-[#FFD700]">🚩 إرسال بلاغ</h3>
+              <button type="button" onclick="closeReportModal()" class="w-7 h-7 rounded-full bg-white/10 text-xs font-bold">✕</button>
+            </div>
+            <p id="report-target-info" class="text-[11px] text-purple-200"></p>
+            <div class="space-y-1.5">
+              <label class="block text-[11px] font-bold text-[#FFD700]">اختر سبب البلاغ:</label>
+              <select id="report-reason-sel" class="w-full bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none">
+                ${REPORT_REASONS.map(function (r) {
+                  return `<option value="${esc(r)}">${esc(r)}</option>`;
+                }).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-[#FFD700] mb-1">تفاصيل إضافية (اختياري):</label>
+              <input id="report-notes-inp" type="text" placeholder="اكتب ملاحظتك باختصار..." class="w-full bg-[#140426] border border-purple-500/35 rounded-xl px-3 py-2 text-xs text-white outline-none" />
+            </div>
+            <div class="flex gap-2 pt-1">
+              <button type="button" onclick="submitRoomReport()" class="flex-1 py-2 rounded-xl bg-red-600 text-white text-xs font-black">تأكيد البلاغ</button>
+              <button type="button" onclick="closeReportModal()" class="px-3.5 py-2 rounded-xl bg-white/10 text-purple-200 text-xs font-bold">إلغاء</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="set-modal" class="hidden absolute inset-0 z-40 bg-black/85 backdrop-blur-sm flex items-end">
+          <div class="w-full bg-gradient-to-b from-[#210940] to-[#110324] border-t-2 border-[#FFD700] rounded-t-3xl p-4 max-h-[85dvh] overflow-y-auto space-y-3.5">
+            <div class="flex justify-between items-center border-b border-purple-500/20 pb-2">
+              <h3 class="text-sm font-black gold-text">⚙️ إعدادات الغرفة</h3>
+              <button type="button" onclick="closeRoomSet()" class="w-7 h-7 rounded-full bg-white/10 text-xs font-bold">✕</button>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-[#FFD700] mb-1">اسم الغرفة:</label>
+              <div class="flex gap-2">
+                <input id="set-title" type="text" class="flex-1 bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-1.5 text-xs text-white outline-none" />
+                <button type="button" onclick="saveRoomTitle()" class="px-3.5 py-1.5 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">حفظ</button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-[#FFD700] mb-1">عدد المايكات:</label>
+              <div class="grid grid-cols-5 gap-1.5" id="set-mics-bar"></div>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-[#FFD700] mb-1">لون وخلفية الغرفة:</label>
+              <div class="grid grid-cols-3 gap-2" id="set-themes-grid"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="gift-modal" class="hidden absolute inset-x-0 bottom-0 z-30 bg-[#1A0633]/95 border-t-2 border-[#FFD700] rounded-t-2xl p-2.5 space-y-2">
+          <div class="flex justify-between items-center gap-1 pb-1 border-b border-purple-500/20">
+            <div id="target-bar" class="flex gap-1 overflow-x-auto"></div>
+            <button type="button" onclick="closeGifts()" class="w-6 h-6 rounded-full bg-white/10 text-xs">✕</button>
+          </div>
+          <div id="gifts-box" class="grid grid-cols-4 gap-1.5"></div>
+          <div class="flex gap-2 items-center">
+            <span class="text-[11px] font-black text-[#FFD700]">🪙 <span id="g-coins"></span></span>
+            <button type="button" onclick="sendGiftNow()" class="flex-1 py-2 rounded-full gold-gradient text-[#1A0833] font-black text-xs">رمي الهدية الآن 🚀</button>
           </div>
         </div>
       `;
@@ -150,22 +309,60 @@
     roomObserverAttached = true;
   }
 
+  function applyRoomTheme(room) {
+    var screen = document.getElementById('room-screen');
+    if (!screen) return;
+    var th = ROOM_THEMES.find(function (x) { return x.id === room.theme; }) || ROOM_THEMES[0];
+    ROOM_THEMES.forEach(function (item) {
+      item.bg.split(' ').forEach(function (cls) { screen.classList.remove(cls); });
+    });
+    th.bg.split(' ').forEach(function (cls) { screen.classList.add(cls); });
+
+    var bgCover = document.getElementById('room-bg-cover');
+    if (bgCover) {
+      if (room.img) {
+        bgCover.src = room.img;
+        bgCover.classList.remove('hidden');
+      } else {
+        bgCover.classList.add('hidden');
+      }
+    }
+  }
+
+  function triggerBigGiftMarquee(messageText) {
+    var marqueeBox = document.getElementById('big-gift-marquee');
+    var track = document.getElementById('marquee-track');
+    if (!marqueeBox || !track) return;
+
+    if (marqueeTimer) clearTimeout(marqueeTimer);
+    track.classList.remove('hikawi-marquee-run');
+    void track.offsetWidth;
+    track.innerText = messageText;
+    marqueeBox.classList.remove('hidden');
+    track.classList.add('hikawi-marquee-run');
+
+    marqueeTimer = setTimeout(function () {
+      marqueeBox.classList.add('hidden');
+      track.classList.remove('hikawi-marquee-run');
+    }, 6600);
+  }
+
   window.renderRoomsGrid = function () {
     try {
       if (!roomsArr.length) loadRooms();
-      var grid = ensureRoomsStructure();
+      var grid = ensureRoomsSection();
       if (!grid) return;
 
       grid.innerHTML = roomsArr.map(function (r) {
         return `
           <div onclick="enterRoom(${r.id})" class="royal-card rounded-2xl overflow-hidden cursor-pointer active:scale-95 transition">
             <div class="h-24 relative bg-[#2A0D4E] flex items-center justify-center">
-              ${r.img ? `<img src="${esc(r.img)}" class="w-full h-full object-cover object-top" onerror="this.style.display='none'" />` : `<span class="text-4xl">${esc(r.av || '🎙️')}</span>`}
+              ${r.img ? `<img src="${esc(r.img)}" class="w-full h-full object-cover object-top" onerror="this.style.display='none'" />` : `<span class="text-4xl">${esc((r.host && r.host.av) || '🎙️')}</span>`}
               <span class="absolute bottom-1.5 left-1.5 bg-[#B026FF] text-[9px] font-bold px-2 py-0.5 rounded-full">🎙️ ${Number(r.mics || 10)}</span>
             </div>
             <div class="p-2 space-y-0.5">
               <h4 class="text-xs font-black truncate">${esc(r.title)}</h4>
-              <p class="text-[10px] text-purple-300/80 truncate">${esc(r.host || 'مضيف')}</p>
+              <p class="text-[10px] text-purple-300/80 truncate">${esc((r.host && r.host.name) || 'مضيف')}</p>
             </div>
           </div>
         `;
@@ -192,8 +389,17 @@
     var title = inp ? inp.value.trim() : '';
     var mics = sel ? parseInt(sel.value, 10) : 10;
     if (!title) return alert('اكتب اسم الغرفة');
+
     var u = getUser();
-    var nr = { id: Date.now(), title: title, mics: mics, host: u.name, av: u.av, img: '' };
+    var nr = {
+      id: Math.floor(2000 + Math.random() * 7000),
+      title: title,
+      mics: mics,
+      theme: 'queen',
+      img: '',
+      host: { id: u.id, name: u.name, av: u.av || '👑' }
+    };
+
     roomsArr.unshift(nr);
     saveRooms();
     if (inp) inp.value = '';
@@ -206,96 +412,454 @@
     ensureRoomModals();
     var r = roomsArr.find(function (x) { return x.id === roomId; });
     if (!r) return;
+
     activeRoom = r;
+    inspectedMicIdx = null;
+    window.closeMicUserSheet();
+    window.closeReportModal();
+
     roomMics = Array.from({ length: r.mics || 10 }, function (_, i) { return { idx: i + 1, user: null }; });
+    giftTarget = { type: 'host', idx: 0, label: '👑 ' + ((r.host && r.host.name) || 'المضيف') };
+
     var head = document.getElementById('r-head');
     var sub = document.getElementById('r-sub');
-    var hostIcon = document.getElementById('slot-host');
-    var hostName = document.getElementById('host-name-lbl');
+    var chatList = document.getElementById('chat-list');
+
     if (head) head.innerText = r.title;
-    if (sub) sub.innerText = 'ID: ' + r.id + ' • ' + r.mics + ' مايك';
-    if (hostIcon) hostIcon.innerText = r.av || '👑';
-    if (hostName) hostName.innerText = r.host || 'المضيف';
-    renderRoomMics();
+    if (sub) sub.innerText = 'ID: ' + r.id + ' • ' + (r.mics || 10) + ' مايك';
+    if (chatList) {
+      chatList.innerHTML = `<div class="text-[11px] text-purple-200 bg-black/30 rounded-xl px-2.5 py-1">مرحباً بكم في ${esc(r.title)} ✨</div>`;
+    }
+
+    applyRoomTheme(r);
+    window.renderMics();
+
     var screen = document.getElementById('room-screen');
     if (screen) screen.classList.remove('hidden');
   };
 
   window.leaveRoom = function () {
     activeRoom = null;
+    inspectedMicIdx = null;
+    window.closeMicUserSheet();
+    window.closeReportModal();
+    window.closeRoomSet();
+    window.closeGifts();
     var screen = document.getElementById('room-screen');
     if (screen) screen.classList.add('hidden');
   };
 
-  function renderRoomMics() {
+  window.renderMics = function () {
+    if (!activeRoom) return;
+    var u = getUser();
+    var hostBox = document.getElementById('host-slot');
     var grid = document.getElementById('mics-grid');
-    if (!grid) return;
-    grid.innerHTML = roomMics.map(function (s, idx) {
-      var occ = !!s.user;
-      return `
-        <div class="flex flex-col items-center">
-          <div id="rm-slot-${idx}" onclick="toggleRoomMic(${idx})" class="w-10 h-10 rounded-full ${occ ? 'bg-[#361163] border border-[#FFD700]' : 'bg-[#1D0838]/90 border border-purple-400/30'} flex items-center justify-center text-base cursor-pointer">
-            ${occ ? esc(s.user.av) : '🎙️'}
-          </div>
-          <span class="text-[9px] text-purple-200 truncate max-w-[54px] mt-0.5">${occ ? esc(s.user.name) : 'مايك ' + s.idx}</span>
+    var hostData = activeRoom.host || { id: 'host', name: 'المضيف', av: '👑' };
+
+    if (hostBox) {
+      hostBox.innerHTML = `
+        <div id="slot-host" onclick="selectGiftTarget('host', 0, '👑 ${esc(hostData.name).replace(/'/g, '')}')" class="w-12 h-12 rounded-full bg-[#2A0D4E] border-2 border-[#FFD700] flex items-center justify-center text-2xl cursor-pointer shadow-lg mic-live-pulse">
+          ${esc(hostData.av || '👑')}
         </div>
+        <span class="text-[10px] font-black text-[#FFD700] mt-0.5">${esc(hostData.name)}</span>
+      `;
+    }
+
+    if (grid) {
+      grid.innerHTML = roomMics.map(function (s, idx) {
+        var occupied = !!s.user;
+        var isMe = occupied && String(s.user.id) === String(u.id);
+        var activePulse = occupied && !micMuted ? 'mic-live-pulse' : '';
+        return `
+          <div class="flex flex-col items-center">
+            <div id="slot-${idx}" onclick="onMicClick(${idx})" class="w-10 h-10 rounded-full ${occupied ? 'bg-[#361163] border border-[#FFD700]' : 'bg-[#1D0838]/90 border border-purple-400/30'} ${activePulse} flex items-center justify-center text-base cursor-pointer active:scale-95 transition">
+              ${occupied ? esc(s.user.av) : '🎙️'}
+            </div>
+            <span class="text-[9px] text-purple-200 truncate max-w-[54px] mt-0.5">${occupied ? esc(s.user.name) + (isMe ? ' (أنت)' : '') : 'مايك ' + s.idx}</span>
+          </div>
+        `;
+      }).join('');
+    }
+  };
+
+  window.onMicClick = function (idx) {
+    var u = getUser();
+    var s = roomMics[idx];
+    if (!s) return;
+
+    if (!s.user) {
+      roomMics.forEach(function (item) {
+        if (item.user && String(item.user.id) === String(u.id)) item.user = null;
+      });
+      s.user = { id: u.id, name: u.name, av: u.av || '👑' };
+      inspectedMicIdx = null;
+      window.closeMicUserSheet();
+      window.selectGiftTarget('mic', idx, '🎙️ مايك ' + s.idx);
+      window.renderMics();
+      return;
+    }
+
+    if (String(s.user.id) === String(u.id)) {
+      s.user = null;
+      inspectedMicIdx = null;
+      window.closeMicUserSheet();
+      window.renderMics();
+      return;
+    }
+
+    openMicUserSheet(idx);
+  };
+
+  function openMicUserSheet(idx) {
+    var s = roomMics[idx];
+    if (!s || !s.user) return;
+    inspectedMicIdx = idx;
+
+    var sheet = document.getElementById('mic-user-sheet');
+    var titleEl = document.getElementById('mic-sheet-title');
+    var giftBtn = document.getElementById('mic-sheet-gift-btn');
+    var reportBtn = document.getElementById('mic-sheet-report-btn');
+
+    if (titleEl) {
+      titleEl.innerText = (s.user.av || '👤') + ' ' + s.user.name + ' (مايك ' + s.idx + ')';
+    }
+    if (giftBtn) {
+      giftBtn.onclick = function () {
+        window.selectGiftTarget('mic', idx, s.user.name);
+        window.closeMicUserSheet();
+        window.openGifts();
+      };
+    }
+    if (reportBtn) {
+      reportBtn.onclick = function () {
+        var targetUser = s.user;
+        window.closeMicUserSheet();
+        openUserReportModal(targetUser.name, targetUser.id);
+      };
+    }
+
+    if (sheet) sheet.classList.remove('hidden');
+  }
+
+  window.closeMicUserSheet = function () {
+    var sheet = document.getElementById('mic-user-sheet');
+    if (sheet) sheet.classList.add('hidden');
+  };
+
+  window.openRoomReportModal = function () {
+    if (!activeRoom) return;
+    reportContext = {
+      kind: 'room',
+      targetName: activeRoom.title,
+      targetId: String(activeRoom.id),
+      roomId: activeRoom.id
+    };
+    showReportModal('🚩 إبلاغ عن الغرفة', 'الغرفة: ' + activeRoom.title + ' (ID: ' + activeRoom.id + ')');
+  };
+
+  function openUserReportModal(userName, userId) {
+    if (!activeRoom) return;
+    reportContext = {
+      kind: 'user',
+      targetName: userName,
+      targetId: String(userId || ''),
+      roomId: activeRoom.id
+    };
+    showReportModal('🚩 إبلاغ عن مستخدم', 'المستخدم: ' + userName + ' داخل غرفة ' + activeRoom.title);
+  }
+
+  function showReportModal(title, info) {
+    ensureRoomModals();
+    var modal = document.getElementById('report-modal');
+    var titleEl = document.getElementById('report-modal-title');
+    var infoEl = document.getElementById('report-target-info');
+    var notesInp = document.getElementById('report-notes-inp');
+    if (titleEl) titleEl.innerText = title;
+    if (infoEl) infoEl.innerText = info;
+    if (notesInp) notesInp.value = '';
+    if (modal) modal.classList.remove('hidden');
+  }
+
+  window.closeReportModal = function () {
+    var modal = document.getElementById('report-modal');
+    if (modal) modal.classList.add('hidden');
+    reportContext = null;
+  };
+
+  window.submitRoomReport = function () {
+    if (!reportContext) return;
+    var sel = document.getElementById('report-reason-sel');
+    var notesInp = document.getElementById('report-notes-inp');
+    var u = getUser();
+    var reason = sel ? sel.value : REPORT_REASONS[0];
+    var notes = notesInp ? notesInp.value.trim() : '';
+
+    var entry = {
+      id: 'rep_' + Date.now(),
+      kind: reportContext.kind,
+      targetName: reportContext.targetName,
+      targetId: reportContext.targetId,
+      roomId: reportContext.roomId,
+      reportedBy: u.name,
+      reason: reason,
+      notes: notes,
+      createdAt: new Date().toISOString()
+    };
+
+    saveReportEntry(entry);
+
+    var chatList = document.getElementById('chat-list');
+    if (chatList) {
+      var label = reportContext.kind === 'room'
+        ? 'تم إرسال بلاغ عن الغرفة: ' + reportContext.targetName
+        : 'تم إرسال بلاغ عن المستخدم: ' + reportContext.targetName;
+      chatList.innerHTML += `<div class="text-[11px] bg-red-950/60 border border-red-400/30 text-red-200 rounded-xl px-2.5 py-1">🚩 ${esc(label)} (${esc(reason)})</div>`;
+      chatList.scrollTop = chatList.scrollHeight;
+    }
+
+    window.closeReportModal();
+    alert('تم استلام بلاغك وحفظه بنجاح ✅');
+  };
+
+  window.selectGiftTarget = function (type, idx, label) {
+    giftTarget = { type: type, idx: idx, label: label };
+    renderTargetBar();
+  };
+
+  window.toggleMute = function () {
+    micMuted = !micMuted;
+    var btn = document.getElementById('mute-btn');
+    if (btn) btn.innerText = micMuted ? '🔇' : '🎙️';
+    window.renderMics();
+  };
+
+  window.sendRoomChat = function (e) {
+    e.preventDefault();
+    var inp = document.getElementById('chat-inp');
+    var list = document.getElementById('chat-list');
+    if (!inp || !list) return;
+    var txt = inp.value.trim();
+    if (!txt) return;
+    var u = getUser();
+    list.innerHTML += `<div class="text-[11px] bg-black/35 rounded-xl px-2.5 py-1"><span class="font-black text-[#FFD700]">${esc(u.name)}:</span> <span class="text-white">${esc(txt)}</span></div>`;
+    list.scrollTop = list.scrollHeight;
+    inp.value = '';
+  };
+
+  window.openRoomSet = function () {
+    if (!activeRoom) return;
+    var modal = document.getElementById('set-modal');
+    var titleInp = document.getElementById('set-title');
+    var micsBar = document.getElementById('set-mics-bar');
+    var themesGrid = document.getElementById('set-themes-grid');
+
+    if (titleInp) titleInp.value = activeRoom.title;
+
+    if (micsBar) {
+      micsBar.innerHTML = [5, 10, 15, 20, 25].map(function (num) {
+        return `<button type="button" onclick="changeRoomMics(${num})" class="py-1.5 rounded-xl text-xs font-black border ${activeRoom.mics === num ? 'gold-gradient text-[#1A0833] border-[#FFD700]' : 'bg-[#1D0838] text-white border-purple-500/30'}">${num}</button>`;
+      }).join('');
+    }
+
+    if (themesGrid) {
+      themesGrid.innerHTML = ROOM_THEMES.map(function (th) {
+        return `
+          <button type="button" onclick="changeRoomTheme('${th.id}')" class="p-2 rounded-xl border ${activeRoom.theme === th.id ? 'border-[#FFD700]' : 'border-white/15'} ${th.prev} text-center">
+            <span class="text-[11px] font-black text-white block">${esc(th.name)}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    if (modal) modal.classList.remove('hidden');
+  };
+
+  window.closeRoomSet = function () {
+    var modal = document.getElementById('set-modal');
+    if (modal) modal.classList.add('hidden');
+  };
+
+  window.saveRoomTitle = function () {
+    if (!activeRoom) return;
+    var inp = document.getElementById('set-title');
+    var head = document.getElementById('r-head');
+    if (!inp) return;
+    var val = inp.value.trim();
+    if (!val) return;
+    activeRoom.title = val;
+    if (head) head.innerText = val;
+    saveRooms();
+    window.renderRoomsGrid();
+    window.closeRoomSet();
+  };
+
+  window.changeRoomMics = function (num) {
+    if (!activeRoom) return;
+    activeRoom.mics = num;
+    var oldUsers = roomMics.map(function (s) { return s.user; }).filter(Boolean);
+    roomMics = Array.from({ length: num }, function (_, i) { return { idx: i + 1, user: oldUsers[i] || null }; });
+    var sub = document.getElementById('r-sub');
+    if (sub) sub.innerText = 'ID: ' + activeRoom.id + ' • ' + activeRoom.mics + ' مايك';
+    saveRooms();
+    window.renderMics();
+    window.renderRoomsGrid();
+    window.openRoomSet();
+  };
+
+  window.changeRoomTheme = function (themeId) {
+    if (!activeRoom) return;
+    activeRoom.theme = themeId;
+    applyRoomTheme(activeRoom);
+    saveRooms();
+    window.openRoomSet();
+  };
+
+  window.openGifts = function () {
+    var modal = document.getElementById('gift-modal');
+    renderTargetBar();
+    renderGiftsBox();
+    updateGiftCoinsUI();
+    if (modal) modal.classList.remove('hidden');
+  };
+
+  window.closeGifts = function () {
+    var modal = document.getElementById('gift-modal');
+    if (modal) modal.classList.add('hidden');
+  };
+
+  function updateGiftCoinsUI() {
+    var u = getUser();
+    var el = document.getElementById('g-coins');
+    if (el) el.innerText = Number(u.coins || 0).toLocaleString();
+  }
+
+  function renderTargetBar() {
+    var bar = document.getElementById('target-bar');
+    if (!bar) return;
+    var targets = [{ type: 'host', idx: 0, label: '👑 المضيف' }];
+    roomMics.forEach(function (s, idx) {
+      targets.push({ type: 'mic', idx: idx, label: s.user ? s.user.name : 'مايك ' + s.idx });
+    });
+    bar.innerHTML = targets.map(function (t) {
+      var active = giftTarget.type === t.type && giftTarget.idx === t.idx;
+      var safeLabel = esc(t.label).replace(/'/g, '');
+      return `<button type="button" onclick="selectGiftTarget('${t.type}', ${t.idx}, '${safeLabel}')" class="px-2.5 py-1 rounded-full text-[10px] font-black shrink-0 ${active ? 'gold-gradient text-[#1A0833]' : 'bg-[#280B4B] text-purple-200'}">${esc(t.label)}</button>`;
+    }).join('');
+  }
+
+  function renderGiftsBox() {
+    var box = document.getElementById('gifts-box');
+    if (!box) return;
+    box.innerHTML = ROOM_GIFTS.map(function (g, i) {
+      return `
+        <button type="button" onclick="pickRoomGift(${i})" class="p-1.5 rounded-xl border text-center ${selectedGiftIdx === i ? 'border-[#FFD700] bg-[#33105E]' : 'border-purple-500/25 bg-[#210840]'}">
+          <div class="text-xl">${esc(g.icon)}</div>
+          <div class="text-[10px] font-bold truncate">${esc(g.name)}</div>
+          <div class="text-[9px] text-[#FFD700]">🪙 ${Number(g.price)}</div>
+        </button>
       `;
     }).join('');
   }
 
-  window.toggleRoomMic = function (idx) {
-    var u = getUser();
-    var s = roomMics[idx];
-    if (!s) return;
-    if (!s.user) {
-      roomMics.forEach(function (item) { if (item.user && item.user.id === u.id) item.user = null; });
-      s.user = { id: u.id, name: u.name, av: u.av };
-    } else if (s.user.id === u.id) {
-      s.user = null;
-    }
-    renderRoomMics();
+  window.pickRoomGift = function (i) {
+    selectedGiftIdx = i;
+    renderGiftsBox();
   };
 
-  window.sendRoomGift = function (idx) {
-    selectedGiftIdx = idx;
-    var g = ROOM_GIFTS[idx] || ROOM_GIFTS[0];
+  function getGiftSenderEl() {
+    try {
+      var u = getUser();
+      var myIdx = roomMics.findIndex(function (s) { return s && s.user && String(s.user.id) === String(u.id); });
+      if (myIdx !== -1) {
+        var mySlot = document.getElementById('slot-' + myIdx);
+        if (mySlot) return mySlot;
+      }
+    } catch (e) {}
+    return document.getElementById('gift-btn') || document.getElementById('slot-host');
+  }
+
+  function getGiftTargetEl() {
+    if (giftTarget && giftTarget.type === 'host') {
+      return document.getElementById('slot-host');
+    }
+    return document.getElementById('slot-' + giftTarget.idx) || document.getElementById('slot-host');
+  }
+
+  function launchGiftFlight(gift) {
+    var flyLayer = document.getElementById('fly-layer');
+    if (!flyLayer || !gift) return;
+
+    var layerRect = flyLayer.getBoundingClientRect();
+    var senderEl = getGiftSenderEl();
+    var targetEl = getGiftTargetEl();
+
+    var senderRect = senderEl ? senderEl.getBoundingClientRect() : null;
+    var targetRect = targetEl ? targetEl.getBoundingClientRect() : null;
+
+    var startX = senderRect ? (senderRect.left + senderRect.width / 2) - layerRect.left : layerRect.width * 0.78;
+    var startY = senderRect ? (senderRect.top + senderRect.height / 2) - layerRect.top : layerRect.height * 0.85;
+    var endX = targetRect ? (targetRect.left + targetRect.width / 2) - layerRect.left : layerRect.width * 0.5;
+    var endY = targetRect ? (targetRect.top + targetRect.height / 2) - layerRect.top : layerRect.height * 0.22;
+
+    var flyer = document.createElement('div');
+    flyer.innerText = gift.icon;
+    flyer.style.position = 'absolute';
+    flyer.style.left = '0px';
+    flyer.style.top = '0px';
+    flyer.style.fontSize = '44px';
+    flyer.style.lineHeight = '1';
+    flyer.style.opacity = '1';
+    flyer.style.filter = 'drop-shadow(0 6px 14px rgba(255, 215, 0, 0.85))';
+    flyer.style.transform = 'translate3d(' + (startX - 22) + 'px, ' + (startY - 22) + 'px, 0) scale(0.95)';
+    flyer.style.transition = 'transform 2000ms cubic-bezier(0.22, 1, 0.36, 1), opacity 350ms ease 1750ms';
+    flyer.style.willChange = 'transform, opacity';
+
+    flyLayer.appendChild(flyer);
+
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        flyer.style.transform = 'translate3d(' + (endX - 22) + 'px, ' + (endY - 22) + 'px, 0) scale(1.35)';
+      });
+    });
+
+    setTimeout(function () { flyer.style.opacity = '0'; }, 1800);
+    setTimeout(function () { flyer.remove(); }, 2200);
+  }
+
+  window.sendGiftNow = function () {
+    var g = ROOM_GIFTS[selectedGiftIdx] || ROOM_GIFTS[0];
     var u = getUser();
     if (Number(u.coins || 0) < g.price) {
       return alert('رصيد الكوينز غير كافٍ، اضغط على + في الأعلى لشحن الكوينز');
     }
+
     u.coins = Number(u.coins) - g.price;
     if (typeof window.saveUserState === 'function') window.saveUserState();
     if (typeof window.syncUserUI === 'function') window.syncUserUI();
+    updateGiftCoinsUI();
 
-    var flyLayer = document.getElementById('fly-layer');
-    var targetEl = document.getElementById('slot-host');
-    if (flyLayer && targetEl) {
-      var lRect = flyLayer.getBoundingClientRect();
-      var tRect = targetEl.getBoundingClientRect();
-      var endX = (tRect.left + tRect.width / 2) - lRect.left;
-      var endY = (tRect.top + tRect.height / 2) - lRect.top;
-      var startX = lRect.width * 0.75;
-      var startY = lRect.height * 0.85;
-
-      var flyer = document.createElement('div');
-      flyer.innerText = g.icon;
-      flyer.style.position = 'absolute';
-      flyer.style.left = '0px';
-      flyer.style.top = '0px';
-      flyer.style.fontSize = '42px';
-      flyer.style.opacity = '1';
-      flyer.style.transform = 'translate3d(' + (startX - 21) + 'px, ' + (startY - 21) + 'px, 0) scale(0.95)';
-      flyer.style.transition = 'transform 1800ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease 1550ms';
-      flyLayer.appendChild(flyer);
-
-      requestAnimationFrame(function () {
-        requestAnimationFrame(function () {
-          flyer.style.transform = 'translate3d(' + (endX - 21) + 'px, ' + (endY - 21) + 'px, 0) scale(1.3)';
-        });
-      });
-      setTimeout(function () { flyer.style.opacity = '0'; }, 1600);
-      setTimeout(function () { flyer.remove(); }, 1950);
+    var targetSlot = getGiftTargetEl();
+    if (targetSlot) {
+      targetSlot.classList.remove('mic-hit');
+      void targetSlot.offsetWidth;
+      targetSlot.classList.add('mic-hit');
     }
+
+    var summaryText = u.name + ' أرسل ' + g.icon + ' ' + g.name + ' إلى ' + giftTarget.label + ' (🪙 ' + g.price + ')';
+
+    var banner = document.getElementById('gift-banner');
+    var bannerTxt = document.getElementById('banner-txt');
+    if (banner && bannerTxt) {
+      bannerTxt.innerText = summaryText;
+      banner.classList.remove('hidden');
+      setTimeout(function () { banner.classList.add('hidden'); }, 2600);
+    }
+
+    if (Number(g.price) >= BIG_GIFT_THRESHOLD) {
+      triggerBigGiftMarquee('👑 هدية ملكية كبرى: ' + summaryText + ' ✨');
+    }
+
+    launchGiftFlight(g);
   };
 
   window.initRooms = function () {
