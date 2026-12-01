@@ -34,7 +34,6 @@ const GIFTS_CATALOG = [
   { id: 'yacht', name: 'يخت الملوك', price: 2500, category: 'vip', svg: GIFT_SVGS.royalYacht },
   { id: 'palace', name: 'قصر حكاوي', price: 5000, category: 'vip', svg: GIFT_SVGS.queenPalace }
 ];
-
 let roomsData = [
   { id: 1001, title: 'ديوانية حكاوي كوين', desc: 'أهلاً بالجميع في لمتنا الملكية', category: 'مصر', privacy: 'public', password: '', micCount: 10, themeId: 'queen', listeners: 145, img: 'welcome.png', host: { name: 'الملكة حكاوي', avatar: '👸' } },
   { id: 1002, title: 'سهرة الصعيد والجدعان', desc: 'مواويل وطرب ومسابقات كوينز', category: 'طرب', privacy: 'public', password: '', micCount: 15, themeId: 'royalGold', listeners: 98, img: '', host: { name: 'أبو الفوارس', avatar: '🦁' } },
@@ -44,4 +43,90 @@ let roomsData = [
 
 let momentsPosts = [
   { id: 101, authorName: 'الملكة حكاوي', authorAvatar: '👸', time: 'منذ 15 دقيقة', text: 'مساء الفل والجمال على كل أعضاء عائلة حكاوي كوين 👑✨ شاركونا أجمل لحظاتكم هنا!', bgClass: 'bg-gradient-to-br from-[#4A148C] via-[#7B1FA2] to-[#311B92]', likes: 48, liked: false, comments: ['منورة الدنيا يا ملكة 👑', 'أحلى تطبيق وأحلى لمة ❤️'] },
-  { id: 102, author
+  { id: 102, authorName: 'أبو الفوارس', authorAvatar: '🦁', time: 'منذ ساعة', text: 'القهوة الصعيدي والموال الأصيل في غرفة سهرة الصعيد.. مستنيكم على المايكات! ☕🎶', bgClass: '', likes: 32, liked: false, comments: ['جايلك حالاً يا كبير 🔥'] }
+];
+
+window.onload = function() {
+  injectModals();
+  showScreen('login-screen');
+  renderRooms('الكل');
+  renderMoments();
+};
+
+function showScreen(id) {
+  ['login-screen', 'setup-screen', 'main-app'].forEach(s => document.getElementById(s).classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+}
+
+function startLogin() { showScreen('setup-screen'); }
+function openPhoneModal() { document.getElementById('phone-modal').classList.remove('hidden'); }
+function closePhoneModal() { document.getElementById('phone-modal').classList.add('hidden'); }
+function sendOtp() {
+  if (document.getElementById('phone-input').value.length < 8) return alert('أدخل رقم هاتف صحيح');
+  document.getElementById('phone-step-1').classList.add('hidden');
+  document.getElementById('phone-step-2').classList.remove('hidden');
+}
+function verifyOtp() {
+  if (document.getElementById('otp-input').value.length < 4) return alert('أدخل كود التحقق');
+  closePhoneModal();
+  showScreen('setup-screen');
+}
+
+function quickDemoLogin() {
+  currentUser = { name: 'وليد الصعيدي', avatar: '👑', gender: 'ذكر
+function renderMics() {
+  const isCompact = micSlots.length >= 15;
+  document.getElementById('host-mic-slot').innerHTML = `
+    <div onclick="openGiftModalForTarget({type:'host',index:0,name:activeRoom.host.name,label:'👑 المالك'})" id="mic-node-host" class="cursor-pointer relative ${isCompact ? 'w-12 h-12 text-2xl' : 'w-14 h-14 text-3xl'} rounded-full p-1 gold-gradient gold-glow mic-speaking flex items-center justify-center bg-[#1A0733] transition-transform">
+      ${activeRoom.host.avatar}<span class="absolute -bottom-1 bg-[#FFD700] text-[#1A0833] text-[8px] font-black px-1.5 rounded-full">المالك</span>
+    </div><span class="text-[11px] font-extrabold text-white mt-1">${activeRoom.host.name}</span>`;
+
+  const circleSize = isCompact ? 'w-10 h-10 text-lg' : 'w-11 h-11 text-xl';
+  document.getElementById('guest-mics-grid').innerHTML = micSlots.map((slot, i) => {
+    if (slot.user) {
+      return `<div onclick="handleMicClick(${i})" class="flex flex-col items-center cursor-pointer">
+        <div id="mic-node-${i}" class="relative ${circleSize} rounded-full p-[1.5px] ${slot.muted ? 'bg-purple-500/40' : 'gold-gradient mic-speaking'} flex items-center justify-center bg-[#1C0736] transition-transform">
+          ${slot.user.avatar}<span class="absolute -top-1 -left-1 bg-[#140526] border border-[#FFD700]/60 text-[#FFD700] text-[8px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center">${i + 1}</span>
+        </div><span class="text-[9px] font-bold text-purple-100 mt-0.5 truncate max-w-[54px]">${slot.user.name}</span></div>`;
+    }
+    return `<div onclick="handleMicClick(${i})" class="flex flex-col items-center cursor-pointer active:scale-90 transition">
+      <div id="mic-node-${i}" class="${circleSize} rounded-full bg-[#240B44]/80 border border-dashed border-[#F5B82E]/40 flex items-center justify-center text-purple-300 text-xs transition-transform">🎙️</div>
+      <span class="text-[9px] text-purple-300/70 mt-0.5">مايك ${i + 1}</span></div>`;
+  }).join('');
+}
+
+function handleMicClick(i) {
+  const slot = micSlots[i];
+  if (slot.user && slot.user.id === currentUser.id) {
+    if (confirm('النزول من مايك ' + (i + 1) + '؟')) { micSlots[i].user = null; renderMics(); }
+    return;
+  }
+  if (!slot.user) {
+    micSlots.forEach(s => { if (s.user && s.user.id === currentUser.id) s.user = null; });
+    micSlots[i].user = currentUser;
+    micSlots[i].muted = isSelfMuted;
+    renderMics();
+    appendSystemChat(`🎙️ صعد <b>${currentUser.name}</b> على <b class="text-[#FFD700]">مايك ${i + 1}</b>`);
+  } else {
+    openGiftModalForTarget({ type: 'mic', index: i, name: slot.user.name, label: `مايك ${i + 1} (${slot.user.name})` });
+  }
+}
+
+function toggleSelfMute() {
+  isSelfMuted = !isSelfMuted;
+  document.getElementById('toggle-self-mute-btn').innerText = isSelfMuted ? '🔇' : '🎙️';
+  micSlots.forEach(s => { if (s.user && s.user.id === currentUser.id) s.muted = isSelfMuted; });
+  renderMics();
+}
+
+function openRoomSettings() {
+  if (!activeRoom) return;
+  document.getElementById('settings-room-title').value = activeRoom.title;
+  document.getElementById('settings-room-pass').value = activeRoom.password || '';
+  updateSettingsModalUI();
+  document.getElementById('room-settings-modal').classList.remove('hidden');
+}
+function closeRoomSettings() { document.getElementById('room-settings-modal').classList.add('hidden'); }
+
+function updateSettingsModalUI() {
+  document.getElementById('set-public-btn').className = activeRoom.privacy === 'public' ? 'py-2
