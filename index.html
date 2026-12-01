@@ -28,9 +28,14 @@
       <header class="px-3 py-2 bg-[#16062C] border-b border-[#F5B82E]/25 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2">
           <img src="welcome.png" class="w-9 h-9 rounded-full object-cover object-top border border-[#FFD700]" />
-          <div><h1 class="text-sm font-black gold-text">حكاوي كوين</h1><p id="u-id" class="text-[10px] text-purple-300"></p></div>
+          <div>
+            <h1 class="text-sm font-black gold-text">حكاوي كوين</h1>
+            <p id="u-id" class="text-[10px] text-purple-300">ID: 809764</p>
+          </div>
         </div>
-        <button type="button" onclick="addCoins()" class="bg-[#260B47] border border-[#FFD700]/40 px-2.5 py-1 rounded-full text-xs font-black text-[#FFD700]">🪙 <span id="u-coins">5,000</span> +</button>
+        <button type="button" onclick="addCoins()" class="bg-[#260B47] border border-[#FFD700]/40 px-2.5 py-1 rounded-full text-xs font-black text-[#FFD700]">
+          🪙 <span id="u-coins">5,000</span> +
+        </button>
       </header>
 
       <main class="flex-1 overflow-y-auto pb-20 px-3 pt-2.5">
@@ -50,29 +55,119 @@
       </main>
 
       <nav class="fixed bottom-0 w-full max-w-md bg-[#140526] border-t border-[#F5B82E]/30 py-1.5 grid grid-cols-6 z-40">
-        <button type="button" onclick="switchTab('rooms',this)" class="nav-b flex flex-col items-center text-[#FFD700]"><span class="text-lg">🎙️</span><span class="text-[9px] font-bold">الغرف</span></button>
-        <button type="button" onclick="switchTab('live',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">📹</span><span class="text-[9px] font-bold">مباشر</span></button>
-        <button type="button" onclick="switchTab('moments',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">📸</span><span class="text-[9px] font-bold">لحظات</span></button>
-        <button type="button" onclick="switchTab('games',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">🎮</span><span class="text-[9px] font-bold">ألعاب</span></button>
-        <button type="button" onclick="switchTab('messages',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">💬</span><span class="text-[9px] font-bold">الرسائل</span></button>
-        <button type="button" onclick="switchTab('profile',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">👤</span><span class="text-[9px] font-bold">حسابي</span></button>
+        <button type="button" data-tab="rooms" onclick="switchTab('rooms',this)" class="nav-b flex flex-col items-center text-[#FFD700]"><span class="text-lg">🎙️</span><span class="text-[9px] font-bold">الغرف</span></button>
+        <button type="button" data-tab="live" onclick="switchTab('live',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">📹</span><span class="text-[9px] font-bold">مباشر</span></button>
+        <button type="button" data-tab="moments" onclick="switchTab('moments',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">📸</span><span class="text-[9px] font-bold">لحظات</span></button>
+        <button type="button" data-tab="games" onclick="switchTab('games',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">🎮</span><span class="text-[9px] font-bold">ألعاب</span></button>
+        <button type="button" data-tab="messages" onclick="switchTab('messages',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">💬</span><span class="text-[9px] font-bold">الرسائل</span></button>
+        <button type="button" data-tab="profile" onclick="switchTab('profile',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">👤</span><span class="text-[9px] font-bold">حسابي</span></button>
       </nav>
     </div>
 
     <div id="modals-container"></div>
   </div>
 
-  <script src="core/core.js?v=150"></script>
-  <script src="rooms.js?v=150"></script>
-  <script src="live/live.js?v=150"></script>
-  <script src="moments/moments.js?v=150"></script>
   <script>
-    ['games.js?v=150', 'messages.js?v=150'].forEach(src => {
-      const s = document.createElement('script');
-      s.src = src;
-      s.onerror = () => {};
-      document.body.appendChild(s);
-    });
+    (function () {
+      var USER_KEY = 'hikawi_queen_user_v1';
+      var cacheBust = 'v=' + Date.now();
+
+      function loadUser() {
+        try {
+          var saved = localStorage.getItem(USER_KEY);
+          if (saved) {
+            var parsed = JSON.parse(saved);
+            if (parsed && parsed.name) return parsed;
+          }
+        } catch (e) {}
+        return { id: '809764', name: 'وليد', av: '👑', coins: 5000 };
+      }
+
+      window.currentUser = loadUser();
+
+      window.saveUserState = function () {
+        try {
+          localStorage.setItem(USER_KEY, JSON.stringify(window.currentUser));
+        } catch (e) {}
+      };
+
+      window.syncUserUI = function () {
+        var coinsEl = document.getElementById('u-coins');
+        var idEl = document.getElementById('u-id');
+        if (coinsEl) coinsEl.innerText = Number(window.currentUser.coins || 0).toLocaleString();
+        if (idEl) idEl.innerText = 'ID: ' + (window.currentUser.id || '809764');
+      };
+
+      window.addCoins = function () {
+        window.currentUser.coins = Number(window.currentUser.coins || 0) + 1000;
+        window.saveUserState();
+        window.syncUserUI();
+      };
+
+      var SECTION_INITS = {
+        rooms: 'initRooms',
+        live: 'initLive',
+        moments: 'initMoments',
+        games: 'initGames',
+        messages: 'initMessages',
+        profile: 'initProfile'
+      };
+
+      window.switchTab = function (tabName, btnEl) {
+        document.querySelectorAll('.tab-sec').forEach(function (sec) {
+          sec.classList.add('hidden');
+        });
+        var targetSec = document.getElementById('tab-' + tabName);
+        if (targetSec) targetSec.classList.remove('hidden');
+
+        document.querySelectorAll('.nav-b').forEach(function (b) {
+          b.classList.remove('text-[#FFD700]');
+          b.classList.add('text-purple-300');
+        });
+        var activeBtn = btnEl || document.querySelector('.nav-b[data-tab="' + tabName + '"]');
+        if (activeBtn) {
+          activeBtn.classList.remove('text-purple-300');
+          activeBtn.classList.add('text-[#FFD700]');
+        }
+
+        var fnName = SECTION_INITS[tabName];
+        if (fnName && typeof window[fnName] === 'function') {
+          try {
+            window[fnName]();
+          } catch (err) {
+            console.error(fnName + ' error:', err);
+          }
+        }
+      };
+
+      var MODULE_SCRIPTS = [
+        'app.js',
+        'rooms/rooms.js',
+        'live/live.js',
+        'moments/moments.js',
+        'games/games.js',
+        'messages/messages.js',
+        'profile/profile.js'
+      ];
+
+      MODULE_SCRIPTS.forEach(function (path) {
+        var s = document.createElement('script');
+        s.src = path + '?' + cacheBust;
+        s.async = false;
+        s.onerror = function () {};
+        document.body.appendChild(s);
+      });
+
+      window.addEventListener('DOMContentLoaded', function () {
+        window.syncUserUI();
+        Object.keys(SECTION_INITS).forEach(function (key) {
+          var fn = window[SECTION_INITS[key]];
+          if (typeof fn === 'function') {
+            try { fn(); } catch (e) {}
+          }
+        });
+      });
+    })();
   </script>
 </body>
 </html>
