@@ -1,176 +1,337 @@
-let activeR = null, slots = [], muted = false, selGift = 0;
-let target = { type: 'host', idx: 0, label: '👑 المالك' };
+const MOMENTS_STORAGE_KEY = 'hikawi_queen_moments_v1';
 
-const ROOM_THEMES = [
-  { id: 'queen', name: 'الملكة حكاوي', bg: 'from-[#230945] via-[#130426] to-[#090212]', prev: 'bg-gradient-to-br from-[#4A148C] to-[#1A0536]' },
-  { id: 'gold', name: 'القصر الذهبي', bg: 'from-[#3D2606] via-[#1F1104] to-[#0D0502]', prev: 'bg-gradient-to-br from-[#B8860B] to-[#2B1803]' },
-  { id: 'neon', name: 'ليلة النيون', bg: 'from-[#18084A] via-[#2B0945] to-[#090214]', prev: 'bg-gradient-to-br from-[#B026FF] to-[#140533]' },
-  { id: 'emerald', name: 'زمرد الشرق', bg: 'from-[#06362D] via-[#071F24] to-[#040D12]', prev: 'bg-gradient-to-br from-[#0D9488] to-[#042F2E]' },
-  { id: 'crimson', name: 'مخمل ملكي', bg: 'from-[#4A0822] via-[#240516] to-[#0F0209]', prev: 'bg-gradient-to-br from-[#BE123C] to-[#2E0412]' },
-  { id: 'blue', name: 'سماء الليل', bg: 'from-[#0B1D4D] via-[#0B0D2E] to-[#050514]', prev: 'bg-gradient-to-br from-[#1D4ED8] to-[#0A0F2C]' }
+const DEFAULT_MOMENTS = [
+  {
+    id: 'm_101',
+    author: 'الملكة حكاوي',
+    avatar: 'welcome.png',
+    time: 'منذ 15 دقيقة',
+    text: 'أهلاً بكل الملوك والهوانم في ديوانية حكاوي كوين! شاركونا أخباركم وأجمل لحظاتكم اليوم 👑✨',
+    image: 'welcome.png',
+    likes: 18,
+    liked: false,
+    shares: 4,
+    comments: [
+      { id: 'c_1', author: 'أبو الفوارس', text: 'منورة الديوانية يا ملكة 🌟', time: 'منذ 10 دقائق' },
+      { id: 'c_2', author: 'سارة', text: 'أحلى مكان وأحلى لمة ❤️', time: 'منذ 5 دقائق' }
+    ]
+  },
+  {
+    id: 'm_102',
+    author: 'أبو الفوارس',
+    avatar: '',
+    emoji: '🦁',
+    time: 'منذ ساعة',
+    text: 'سهرتنا الليلة غير مع الكل، مين جاهز يطلع على المايك؟ 🎙️🔥',
+    image: '',
+    likes: 11,
+    liked: false,
+    shares: 2,
+    comments: [
+      { id: 'c_3', author: 'كابتن مصر', text: 'احجز لي مايك من بدري يا بطل', time: 'منذ 40 دقيقة' }
+    ]
+  }
 ];
 
-const GIFTS = [
-  { name: 'قلب الياقوت', price: 10, icon: '❤️' },
-  { name: 'وردة الذهب', price: 50, icon: '🌹' },
-  { name: 'مايك الألماس', price: 150, icon: '🎙️' },
-  { name: 'تاج الملكة', price: 300, icon: '👑' },
-  { name: 'صقر الذهب', price: 500, icon: '🦅' },
-  { name: 'سيارة ملكية', price: 1000, icon: '🏎️' },
-  { name: 'يخت الملوك', price: 2500, icon: '🛥️' },
-  { name: 'قصر حكاوي', price: 5000, icon: '🏰' }
-];
+let momentsList = [];
+let pendingMomentImg = '';
+let openCommentsMap = {};
+let momentsObserverAttached = false;
 
-let roomsList = [
-  { id: 1001, title: 'ديوانية حكاوي كوين', mics: 10, theme: 'queen', img: 'welcome.png', host: { name: 'الملكة حكاوي', av: '👸' } },
-  { id: 1002, title: 'سهرة الصعيد والجدعان', mics: 15, theme: 'gold', img: '', host: { name: 'أبو الفوارس', av: '🦁' } },
-  { id: 1003, title: 'مجلس الملوك VIP', mics: 5, theme: 'crimson', img: '', host: { name: 'كابتن مصر', av: '🦅' } },
-  { id: 1004, title: 'سهرة النجوم 25 مايك', mics: 25, theme: 'neon', img: '', host: { name: 'نور الهدى', av: '🦋' } }
-];
+function getActiveMomentUser() {
+  if (typeof currentUser !== 'undefined' && currentUser && currentUser.name) {
+    return {
+      id: currentUser.id || 'guest_user',
+      name: currentUser.name,
+      av: currentUser.av || '👑'
+    };
+  }
+  return { id: 'guest_user', name: 'ضيف حكاوي', av: '👑' };
+}
 
-function initRooms() {
-  document.getElementById('modals-container').innerHTML = `
-    <!-- نافذة إنشاء غرفة -->
-    <div id="create-modal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
-      <div class="royal-card w-full max-w-sm rounded-3xl p-5 relative space-y-3">
-        <button type="button" onclick="closeCreateRoom()" class="absolute top-3 left-4 text-purple-300 font-bold">✕</button>
-        <h3 class="text-base font-black gold-text text-center">إنشاء غرفة صوتية</h3>
-        <input id="r-title" type="text" placeholder="اسم الغرفة..." class="w-full bg-[#16062C] border border-[#F5B82E]/40 rounded-xl px-3 py-2 text-white text-sm outline-none" />
-        <select id="r-mics" class="w-full bg-[#16062C] border border-[#F5B82E]/40 rounded-xl px-3 py-2 text-white text-xs">
-          <option value="5">5 مايكات (صف واحد)</option>
-          <option value="10" selected>10 مايكات (صفين × 5)</option>
-          <option value="15">15 مايك (3 صفوف × 5)</option>
-          <option value="20">20 مايك (4 صفوف × 5)</option>
-          <option value="25">25 مايك (5 صفوف × 5)</option>
-        </select>
-        <button type="button" onclick="createNewRoom()" class="w-full py-2.5 rounded-xl gold-gradient text-[#1A0833] font-black text-sm">🚀 افتح الغرفة</button>
+function loadMomentsState() {
+  try {
+    const raw = localStorage.getItem(MOMENTS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length) {
+        momentsList = parsed;
+        return;
+      }
+    }
+  } catch (e) {}
+  momentsList = JSON.parse(JSON.stringify(DEFAULT_MOMENTS));
+  saveMomentsState();
+}
+
+function saveMomentsState() {
+  try {
+    localStorage.setItem(MOMENTS_STORAGE_KEY, JSON.stringify(momentsList));
+  } catch (e) {}
+}
+
+function escapeMomentHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function attachMomentsTabObserver() {
+  if (momentsObserverAttached) return;
+  const sec = document.getElementById('tab-moments');
+  if (!sec || typeof MutationObserver === 'undefined') return;
+
+  const observer = new MutationObserver(() => {
+    if (!sec.classList.contains('hidden')) {
+      if (!momentsList.length) loadMomentsState();
+      if (!document.getElementById('moments-feed')) {
+        renderMomentsTab();
+      }
+    }
+  });
+
+  observer.observe(sec, { attributes: true, attributeFilter: ['class'] });
+  momentsObserverAttached = true;
+}
+
+function initMoments() {
+  loadMomentsState();
+  attachMomentsTabObserver();
+  renderMomentsTab();
+}
+
+function renderMomentsTab() {
+  const sec = document.getElementById('tab-moments');
+  if (!sec) return;
+  const u = getActiveMomentUser();
+
+  sec.innerHTML = `
+    <div class="royal-card rounded-2xl p-3 space-y-2.5">
+      <div class="flex items-center gap-2">
+        <div class="w-9 h-9 rounded-full bg-[#2A0D4E] border border-[#FFD700]/60 flex items-center justify-center text-lg shrink-0 overflow-hidden">
+          ${u.av && u.av.length <= 4 ? escapeMomentHtml(u.av) : `<img src="welcome.png" class="w-full h-full object-cover object-top" />`}
+        </div>
+        <textarea id="moment-inp" rows="2" placeholder="بماذا تفكر يا ${escapeMomentHtml(u.name)}؟" class="flex-1 bg-[#16062C] border border-[#F5B82E]/30 rounded-xl px-3 py-2 text-xs text-white placeholder-purple-300/60 outline-none resize-none"></textarea>
+      </div>
+
+      <div id="moment-img-preview-box" class="${pendingMomentImg ? '' : 'hidden'} relative rounded-xl overflow-hidden border border-[#FFD700]/40 bg-black/40">
+        <img id="moment-img-preview" src="${escapeMomentHtml(pendingMomentImg)}" class="w-full max-h-52 object-cover" />
+        <button type="button" onclick="clearPendingMomentImg()" class="absolute top-2 left-2 w-7 h-7 rounded-full bg-black/75 text-white text-xs font-bold flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="flex items-center justify-between pt-1 border-t border-purple-500/20">
+        <div class="flex items-center gap-2">
+          <label class="px-2.5 py-1.5 rounded-xl bg-[#240B44] border border-[#FFD700]/30 text-[11px] font-bold text-[#FFD700] cursor-pointer active:scale-95 transition">
+            🖼️ صورة
+            <input type="file" accept="image/*" onchange="handleMomentImageUpload(event)" class="hidden" />
+          </label>
+          <button type="button" onclick="promptMomentImageUrl()" class="px-2.5 py-1.5 rounded-xl bg-[#240B44] border border-purple-400/25 text-[11px] font-bold text-purple-200 active:scale-95 transition">
+            🔗 رابط صورة
+          </button>
+        </div>
+        <button type="button" onclick="publishMoment()" class="px-4 py-1.5 rounded-xl gold-gradient text-[#1A0833] text-xs font-black gold-glow active:scale-95 transition">
+          نشر
+        </button>
       </div>
     </div>
 
-    <!-- شاشة الغرفة الصوتية -->
-    <div id="room-screen" class="hidden fixed inset-0 z-50 w-full max-w-md mx-auto h-[100dvh] flex flex-col justify-between bg-gradient-to-b from-[#230945] via-[#130426] to-[#090212] overflow-hidden">
-      <img id="room-bg-cover" src="" class="hidden absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none" />
-      <div id="fly-layer" class="absolute inset-0 z-50 pointer-events-none overflow-hidden"></div>
-      <div id="gift-banner" class="hidden absolute top-14 inset-x-3 z-40 pointer-events-none flex justify-center">
-        <div class="bg-[#2D0E54]/95 border border-[#FFD700] rounded-full px-4 py-1 text-[11px] font-black text-[#FFD700] shadow-lg" id="banner-txt"></div>
-      </div>
-
-      <!-- الهيدر العلوي -->
-      <div class="relative z-10 px-3 py-2 flex justify-between items-center border-b border-[#F5B82E]/20 bg-[#140526]/85 shrink-0">
-        <div class="flex items-center gap-2 overflow-hidden">
-          <img id="room-header-cover" src="welcome.png" class="w-8 h-8 rounded-xl object-cover border border-[#FFD700] shrink-0" />
-          <div class="overflow-hidden">
-            <h2 id="r-head" class="text-xs font-black truncate"></h2>
-            <p id="r-sub" class="text-[10px] text-purple-300"></p>
-          </div>
-        </div>
-        <div class="flex gap-1.5 shrink-0">
-          <button type="button" onclick="openRoomSet()" class="w-8 h-8 rounded-full bg-[#2A0D4E] border border-[#FFD700]/40 text-xs">⚙️</button>
-          <button type="button" onclick="leaveRoom()" class="w-8 h-8 rounded-full bg-red-500/20 text-red-300 font-bold text-xs">✕</button>
-        </div>
-      </div>
-
-      <!-- منطقة المايكات: المالك فوق وتحته صفوف من 5 مايكات -->
-      <div class="relative z-10 flex-1 px-2 pt-2 pb-1 flex flex-col items-center justify-start overflow-y-auto">
-        <div id="host-slot" class="mb-2 flex flex-col items-center"></div>
-        <div id="mics-grid" class="w-full grid grid-cols-5 gap-y-1.5 gap-x-1"></div>
-      </div>
-
-      <!-- منطقة التكست والدردشة: محكومة بارتفاع 84px لعرض سطرين أو 3 أسطر فقط -->
-      <div class="relative z-10 px-3 pb-1 shrink-0">
-        <div id="chat-list" class="h-[84px] overflow-y-auto space-y-1 pr-0.5 flex flex-col"></div>
-      </div>
-
-      <!-- الشريط السفلي -->
-      <div class="relative z-20 px-3 py-2 bg-[#120424]/95 border-t border-[#F5B82E]/25 flex items-center gap-2 shrink-0">
-        <form onsubmit="sendRoomChat(event)" class="flex-1 flex bg-[#230945] rounded-full px-3 py-1.5">
-          <input id="chat-inp" type="text" placeholder="اكتب رسالة..." class="flex-1 bg-transparent text-white text-xs outline-none" />
-          <button type="submit" class="text-[#FFD700] font-black text-xs">إرسال</button>
-        </form>
-        <button type="button" id="mute-btn" onclick="toggleMute()" class="w-9 h-9 rounded-full bg-[#230945]">🎙️</button>
-        <button type="button" id="gift-btn" onclick="openGifts()" class="w-10 h-10 rounded-full gold-gradient text-[#1A0833] font-black">🎁</button>
-      </div>
-      <!-- لوحة إعدادات ضبط الغرفة (الاسم، عدد المايكات 5-25، لون وخلفية الغرفة، صورة الغلاف) -->
-      <div id="set-modal" class="hidden absolute inset-0 z-40 bg-black/85 backdrop-blur-sm flex items-end">
-        <div class="w-full bg-gradient-to-b from-[#210940] to-[#110324] border-t-2 border-[#FFD700] rounded-t-3xl p-4 max-h-[85dvh] overflow-y-auto space-y-3.5">
-          <div class="flex justify-between items-center border-b border-purple-500/20 pb-2">
-            <h3 class="text-sm font-black gold-text">⚙️ إعدادات ضبط الغرفة</h3>
-            <button type="button" onclick="closeRoomSet()" class="w-7 h-7 rounded-full bg-white/10 text-xs font-bold">✕</button>
-          </div>
-
-          <!-- 1. تعديل اسم الغرفة -->
-          <div>
-            <label class="block text-[11px] font-bold text-[#FFD700] mb-1">اسم الغرفة:</label>
-            <div class="flex gap-2">
-              <input id="set-title" type="text" class="flex-1 bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-1.5 text-xs text-white outline-none" />
-              <button type="button" onclick="saveRoomTitle()" class="px-3.5 py-1.5 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">حفظ</button>
-            </div>
-          </div>
-
-          <!-- 2. تعديل صورة غلاف الغرفة (تظهر للجميع) -->
-          <div>
-            <label class="block text-[11px] font-bold text-[#FFD700] mb-1">صورة غلاف الغرفة (تظهر لباقي المستخدمين):</label>
-            <div class="flex items-center gap-2.5 bg-[#140426] border border-purple-500/30 rounded-xl p-2">
-              <img id="set-cover-preview" src="welcome.png" class="w-12 h-12 rounded-xl object-cover border border-[#FFD700]/50 shrink-0" />
-              <label class="flex-1 py-2 px-3 rounded-xl bg-[#2A0D4E] border border-[#FFD700]/40 text-center text-xs font-bold text-[#FFD700] cursor-pointer active:scale-95 transition">
-                🖼️ اختر صورة غلاف من الموبايل
-                <input type="file" accept="image/*" onchange="uploadRoomCover(event)" class="hidden" />
-              </label>
-            </div>
-          </div>
-
-          <!-- 3. تعديل عدد المايكات (5 / 10 / 15 / 20 / 25) -->
-          <div>
-            <label class="block text-[11px] font-bold text-[#FFD700] mb-1">عدد المايكات (صفوف من 5):</label>
-            <div class="grid grid-cols-5 gap-1.5" id="set-mics-bar"></div>
-          </div>
-
-          <!-- 4. تعديل لون وخلفية الغرفة -->
-          <div>
-            <label class="block text-[11px] font-bold text-[#FFD700] mb-1">لون وخلفية الغرفة:</label>
-            <div class="grid grid-cols-3 gap-2" id="set-themes-grid"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- صندوق الهدايا المدمج -->
-      <div id="gift-modal" class="hidden absolute inset-x-0 bottom-0 z-30 bg-[#1A0633]/95 border-t-2 border-[#FFD700] rounded-t-2xl p-2.5 space-y-2">
-        <div class="flex justify-between items-center gap-1 pb-1 border-b border-purple-500/20">
-          <div id="target-bar" class="flex gap-1 overflow-x-auto"></div>
-          <button type="button" onclick="closeGifts()" class="w-6 h-6 rounded-full bg-white/10 text-xs">✕</button>
-        </div>
-        <div id="gifts-box" class="grid grid-cols-4 gap-1.5"></div>
-        <div class="flex gap-2 items-center">
-          <span class="text-[11px] font-black text-[#FFD700]">🪙 <span id="g-coins"></span></span>
-          <button type="button" onclick="sendGiftNow()" class="flex-1 py-2 rounded-full gold-gradient text-[#1A0833] font-black text-xs">رمي الهدية الآن 🚀</button>
-        </div>
-      </div>
+    <div id="moments-feed" class="space-y-3">
+      ${momentsList.map(renderSingleMomentCard).join('')}
     </div>
   `;
-  renderRoomsGrid();
 }
 
-function renderRoomsGrid() {
-  const grid = document.getElementById('rooms-grid');
-  if (!grid) return;
-  grid.innerHTML = roomsList.map(r => `
-    <div onclick="enterRoom(${r.id})" class="royal-card rounded-2xl overflow-hidden cursor-pointer active:scale-95 transition">
-      <div class="h-24 relative bg-[#2A0D4E] flex items-center justify-center">
-        ${r.img ? `<img src="${r.img}" class="w-full h-full object-cover object-top" />` : `<span class="text-4xl">${r.host.av}</span>`}
-        <span class="absolute bottom-1.5 left-1.5 bg-[#B026FF] text-[9px] font-bold px-2 py-0.5 rounded-full">🎙️ ${r.mics}</span>
+function renderSingleMomentCard(m) {
+  const u = getActiveMomentUser();
+  const isOwner = m.authorId === u.id || m.author === u.name;
+  const isCommentsOpen = !!openCommentsMap[m.id];
+  const commentsArr = Array.isArray(m.comments) ? m.comments : [];
+
+  const avatarHtml = m.avatar
+    ? `<img src="${escapeMomentHtml(m.avatar)}" class="w-10 h-10 rounded-full object-cover object-top border border-[#FFD700]/60 shrink-0" />`
+    : `<div class="w-10 h-10 rounded-full bg-[#2A0D4E] border border-[#FFD700]/60 flex items-center justify-center text-xl shrink-0">${escapeMomentHtml(m.emoji || '👑')}</div>`;
+
+  return `
+    <article class="royal-card rounded-2xl overflow-hidden space-y-2.5">
+      <div class="px-3 pt-3 flex items-center justify-between">
+        <div class="flex items-center gap-2.5 min-w-0">
+          ${avatarHtml}
+          <div class="min-w-0">
+            <h4 class="text-xs font-black text-white truncate">${escapeMomentHtml(m.author)}</h4>
+            <p class="text-[10px] text-purple-300/80">${escapeMomentHtml(m.time || 'الآن')}</p>
+          </div>
+        </div>
+        ${isOwner ? `<button type="button" onclick="deleteMoment('${escapeMomentHtml(m.id)}')" class="text-[11px] text-red-300/80 hover:text-red-300 px-2 py-1 rounded-lg bg-red-500/10">حذف</button>` : ''}
       </div>
-      <div class="p-2"><h4 class="text-xs font-black truncate">${r.title}</h4></div>
-    </div>
-  `).join('');
+
+      ${m.text ? `<p class="px-3 text-xs leading-5 text-purple-50 whitespace-pre-line break-words">${escapeMomentHtml(m.text)}</p>` : ''}
+
+      ${m.image ? `
+        <div class="bg-black/40 border-y border-purple-500/20">
+          <img src="${escapeMomentHtml(m.image)}" class="w-full max-h-80 object-cover" />
+        </div>
+      ` : ''}
+
+      <div class="px-3 flex items-center justify-between text-[11px] text-purple-300/90 pt-0.5">
+        <span>👍 ${m.likes || 0} إعجاب</span>
+        <div class="flex gap-3">
+          <button type="button" onclick="toggleMomentComments('${escapeMomentHtml(m.id)}')" class="hover:text-[#FFD700]">💬 ${commentsArr.length} تعليق</button>
+          <span>↗️ ${m.shares || 0} مشاركة</span>
+        </div>
+      </div>
+
+      <div class="px-2 py-1.5 border-t border-purple-500/20 bg-[#140526]/60 grid grid-cols-3 gap-1">
+        <button type="button" onclick="toggleMomentLike('${escapeMomentHtml(m.id)}')" class="py-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition ${m.liked ? 'text-[#FFD700] bg-[#2D0E54]' : 'text-purple-200 hover:bg-white/5'}">
+          <span>${m.liked ? '👍' : '🤍'}</span>
+          <span>أعجبني</span>
+        </button>
+        <button type="button" onclick="toggleMomentComments('${escapeMomentHtml(m.id)}')" class="py-1.5 rounded-xl text-xs font-bold text-purple-200 hover:bg-white/5 flex items-center justify-center gap-1 transition">
+          <span>💬</span>
+          <span>تعليق</span>
+        </button>
+        <button type="button" onclick="shareMoment('${escapeMomentHtml(m.id)}')" class="py-1.5 rounded-xl text-xs font-bold text-purple-200 hover:bg-white/5 flex items-center justify-center gap-1 transition">
+          <span>↗️</span>
+          <span>مشاركة</span>
+        </button>
+      </div>
+
+      <div class="${isCommentsOpen ? '' : 'hidden'} px-3 pb-3 pt-1 space-y-2 bg-[#110421]/80 border-t border-purple-500/15">
+        <div class="space-y-1.5 max-h-40 overflow-y-auto">
+          ${commentsArr.length
+            ? commentsArr.map(c => `
+                <div class="bg-[#230945]/90 rounded-xl px-2.5 py-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-black text-[#FFD700]">${escapeMomentHtml(c.author)}</span>
+                    <span class="text-[9px] text-purple-300/70">${escapeMomentHtml(c.time || 'الآن')}</span>
+                  </div>
+                  <p class="text-[11px] text-white mt-0.5 break-words">${escapeMomentHtml(c.text)}</p>
+                </div>
+              `).join('')
+            : `<p class="text-[11px] text-purple-300/70 text-center py-1">لا توجد تعليقات بعد، كن أول من يعلق.</p>`
+          }
+        </div>
+        <form onsubmit="addMomentComment(event, '${escapeMomentHtml(m.id)}')" class="flex gap-1.5">
+          <input type="text" id="cmt-inp-${escapeMomentHtml(m.id)}" placeholder="اكتب تعليقاً..." class="flex-1 bg-[#1B0736] border border-[#FFD700]/30 rounded-full px-3 py-1.5 text-[11px] text-white outline-none" />
+          <button type="submit" class="px-3 py-1.5 rounded-full gold-gradient text-[#1A0833] text-[11px] font-black">إرسال</button>
+        </form>
+      </div>
+    </article>
+  `;
 }
 
-function openCreateRoom() { document.getElementById('create-modal').classList.remove('hidden'); }
-function closeCreateRoom() { document.getElementById('create-modal').classList.add('hidden'); }
+function handleMomentImageUpload(event) {
+  const file = event && event.target && event.target.files && event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    pendingMomentImg = e.target.result || '';
+    renderMomentsTab();
+  };
+  reader.readAsDataURL(file);
+}
 
-function createNewRoom() {
-  const t = document.getElementById('r-title').value.trim();
-  const m = parseInt(document.getElementById('r-mics').value);
-  if (!t) return alert('اكتب اسم الغرفة');
-  const nr = { id: Math.floor(2000 + Math.random() * 7000), title: t, mics: m, theme: 'queen', img: 'welcome.png', host: { name: currentUser.name, av: currentUser.av } };
-  roomsList.unshift(nr);
-  renderRoomsGrid();
+function promptMomentImageUrl() {
+  const url = prompt('ضع رابط الصورة هنا:');
+  if (!url || !url.trim()) return;
+  pendingMomentImg = url.trim();
+  renderMomentsTab();
+}
+
+function clearPendingMomentImg() {
+  pendingMomentImg = '';
+  renderMomentsTab();
+}
+
+function publishMoment() {
+  const inp = document.getElementById('moment-inp');
+  const text = inp ? inp.value.trim() : '';
+  if (!text && !pendingMomentImg) {
+    alert('اكتب منشوراً أو اختر صورة أولاً');
+    return;
+  }
+  const u = getActiveMomentUser();
+  const newPost = {
+    id: 'm_' + Date.now(),
+    authorId: u.id,
+    author: u.name,
+    avatar: u.av && u.av.length > 4 ? u.av : '',
+    emoji: u.av && u.av.length <= 4 ? u.av : '👑',
+    time: 'الآن',
+    text: text,
+    image: pendingMomentImg,
+    likes: 0,
+    liked: false,
+    shares: 0,
+    comments: []
+  };
+  momentsList.unshift(newPost);
+  pendingMomentImg = '';
+  saveMomentsState();
+  renderMomentsTab();
+}
+
+function toggleMomentLike(id) {
+  const item = momentsList.find(x => x.id === id);
+  if (!item) return;
+  item.liked = !item.liked;
+  item.likes = Math.max(0, (item.likes || 0) + (item.liked ? 1 : -1));
+  saveMomentsState();
+  renderMomentsTab();
+}
+
+function toggleMomentComments(id) {
+  openCommentsMap[id] = !openCommentsMap[id];
+  renderMomentsTab();
+  if (openCommentsMap[id]) {
+    setTimeout(() => {
+      const el = document.getElementById('cmt-inp-' + id);
+      if (el) el.focus();
+    }, 50);
+  }
+}
+
+function addMomentComment(event, id) {
+  event.preventDefault();
+  const inp = document.getElementById('cmt-inp-' + id);
+  if (!inp) return;
+  const txt = inp.value.trim();
+  if (!txt) return;
+  const item = momentsList.find(x => x.id === id);
+  if (!item) return;
+  const u = getActiveMomentUser();
+  if (!Array.isArray(item.comments)) item.comments = [];
+  item.comments.push({
+    id: 'c_' + Date.now(),
+    author: u.name,
+    text: txt,
+    time: 'الآن'
+  });
+  openCommentsMap[id] = true;
+  saveMomentsState();
+  renderMomentsTab();
+}
+
+function shareMoment(id) {
+  const item = momentsList.find(x => x.id === id);
+  if (!item) return;
+  item.shares = (item.shares || 0) + 1;
+  saveMomentsState();
+  renderMomentsTab();
+  alert('تمت مشاركة اللحظة بنجاح ✨');
+}
+
+function deleteMoment(id) {
+  if (!confirm('هل تريد حذف هذا المنشور؟')) return;
+  momentsList = momentsList.filter(x => x.id !== id);
+  delete openCommentsMap[id];
+  saveMomentsState();
+  renderMomentsTab();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initMoments);
+} else {
+  initMoments();
+}
