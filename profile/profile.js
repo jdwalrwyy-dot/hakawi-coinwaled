@@ -4,6 +4,7 @@
   var REPORTS_KEY = 'hikawi_queen_reports_v1';
   var STATS_KEY = 'hikawi_queen_user_stats_v1';
   var PURCHASE_LOG_KEY = 'hikawi_queen_gp_purchases_v1';
+  var USD_RATE = 50;
 
   var FIREBASE_CONFIG = {
     apiKey: "AIzaSyD-gSaq6GTuHeVUO-ZVLT3q8O-zPMouRtU",
@@ -15,11 +16,12 @@
     measurementId: "G-W1F3F7T39J"
   };
 
+  // التسعير المعتمد: الدولار = 50 جنيه، والـ 50,000 كوينز = 2 دولار (100 جنيه)
   var PLAY_COIN_PACKS = [
-    { sku: 'coins_500', coins: 500, label: '500 كوينز' },
-    { sku: 'coins_1200', coins: 1200, label: '1,200 كوينز' },
-    { sku: 'coins_3000', coins: 3000, label: '3,000 كوينز' },
-    { sku: 'coins_7500', coins: 7500, label: '7,500 كوينز' }
+    { sku: 'coins_25000', coins: 25000, usd: 1, egp: 50, label: '25,000 كوينز — $1 (50 ج)' },
+    { sku: 'coins_50000', coins: 50000, usd: 2, egp: 100, label: '50,000 كوينز — $2 (100 ج)' },
+    { sku: 'coins_125000', coins: 125000, usd: 5, egp: 250, label: '125,000 كوينز — $5 (250 ج)' },
+    { sku: 'coins_250000', coins: 250000, usd: 10, egp: 500, label: '250,000 كوينز — $10 (500 ج)' }
   ];
 
   var SAMPLE_USERS = [
@@ -253,6 +255,9 @@
               purchaseToken: token,
               sku: pack.sku,
               coinsAdded: Number(pack.coins || 0),
+              usd: Number(pack.usd || 0),
+              egp: Number(pack.egp || 0),
+              usdRate: USD_RATE,
               userId: String(u.id),
               verifiedAt: Date.now()
             });
@@ -338,7 +343,7 @@
             <button type="button" onclick="closeGooglePlayTopup()" class="w-7 h-7 rounded-full bg-white/10 text-xs font-bold">✕</button>
           </div>
           <p class="text-[10px] text-purple-200 leading-5">
-            🔒 الشحن مقيّد على <strong class="text-[#FFD700]">Google Play</strong> فقط، ولا يتم إضافة أي رصيد إلا بعد إتمام الشراء وتفعيله رسمياً من Google Play.
+            🔒 الشحن مقيّد على <strong class="text-[#FFD700]">Google Play</strong> فقط (سعر الدولار = <strong class="text-[#FFD700]">50 جنيه</strong>، و<strong class="text-[#FFD700]">50,000 كوينز = $2 / 100 جنيه</strong>).
           </p>
           <div class="space-y-2">
             ${PLAY_COIN_PACKS.map(function (p) {
@@ -668,6 +673,7 @@
               <span class="text-xs font-black text-[#FFD700]">🪙 ${Number(u.coins || 0).toLocaleString()} كوينز</span>
               <button type="button" onclick="openGooglePlayTopup()" class="px-2.5 py-1 rounded-xl gold-gradient text-[#1A0833] text-[10px] font-black">شحن Google Play</button>
             </div>
+            <p class="text-[10px] text-purple-300">50,000 كوينز = $2 (100 جنيه) • $1 = 50 جنيه</p>
 
             <div class="grid grid-cols-2 gap-2 pt-2">
               <div class="bg-black/30 border border-[#FFD700]/25 rounded-2xl p-2.5">
