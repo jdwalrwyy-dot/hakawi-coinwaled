@@ -4,12 +4,39 @@
   var BIG_GIFT_THRESHOLD = 250;
 
   var DEFAULT_ROOMS = [
-    { id: 1001, title: 'ديوانية حكاوي كوين', mics: 10, theme: 'queen', img: 'welcome.png', host: { id: 'host_1001', name: 'الملكة حكاوي', av: '👸' } },
+    { id: 1001, title: 'غرفة الإدارة', pinned: true, mics: 10, theme: 'queen', img: 'welcome.png', host: { id: 'host_1001', name: 'الملكة حكاوي', av: '👸' } },
     { id: 1002, title: 'سهرة الصعيد والجدعان', mics: 15, theme: 'gold', img: '', host: { id: 'host_1002', name: 'أبو الفوارس', av: '🦁' } },
     { id: 1003, title: 'مجلس الملوك VIP', mics: 5, theme: 'crimson', img: '', host: { id: 'host_1003', name: 'كابتن مصر', av: '🦅' } },
     { id: 1004, title: 'سهرة النجوم 25 مايك', mics: 25, theme: 'neon', img: '', host: { id: 'host_1004', name: 'نور الهدى', av: '🦋' } },
     { id: 1005, title: 'قعدة القرين والشرقية', mics: 10, theme: 'emerald', img: '', host: { id: 'host_1005', name: 'وليد الصعيدي', av: '👑' } },
     { id: 1006, title: 'ليلة الطرب والمواويل', mics: 10, theme: 'blue', img: '', host: { id: 'host_1006', name: 'صوت الليل', av: '🎙️' } }
+  ];
+
+  var ROOM_BANNERS = [
+    {
+      badge: 'إعلان ملكي',
+      title: 'سهرات حكاوي كوين الصوتية',
+      subtitle: 'افتح غرفتك واجمع أصحابك على المايك من 5 لـ 25 مايك',
+      cta: 'غرفتي',
+      action: 'my_room',
+      icon: '👑'
+    },
+    {
+      badge: 'هدايا ومنافسات',
+      title: 'أرسل هداياك وتصدّر الشريط الذهبي',
+      subtitle: 'الهدايا الكبرى بتظهر في الشريط المتحرك وتولّع أجواء الغرفة',
+      cta: 'تصفح الغرف',
+      action: 'rooms',
+      icon: '🎁'
+    },
+    {
+      badge: 'رصيد الكوينز',
+      title: 'اشحن كوينزك وادعم حبايبك',
+      subtitle: 'اضغط على عداد الكوينز في الأعلى لشحن رصيدك فوراً',
+      cta: 'شحن الكوينز',
+      action: 'coins',
+      icon: '🪙'
+    }
   ];
 
   var ROOM_THEMES = [
@@ -50,6 +77,8 @@
   var reportContext = null;
   var roomObserverAttached = false;
   var marqueeTimer = null;
+  var adBannerIdx = 0;
+  var adBannerTimer = null;
 
   function esc(s) {
     return String(s || '')
@@ -67,22 +96,55 @@
     return window.currentUser;
   }
 
+  function isAdminRoom(r) {
+    return !!(r && (r.pinned || Number(r.id) === 1001 || r.img === 'welcome.png'));
+  }
+
+  function normalizeRoomsOrder(list) {
+    var arr = Array.isArray(list) ? list.slice() : [];
+    var adminIdx = arr.findIndex(isAdminRoom);
+    var adminRoom;
+
+    if (adminIdx !== -1) {
+      adminRoom = arr.splice(adminIdx, 1)[0];
+      adminRoom.title = 'غرفة الإدارة';
+      adminRoom.pinned = true;
+      if (!adminRoom.img) adminRoom.img = 'welcome.png';
+    } else {
+      adminRoom = JSON.parse(JSON.stringify(DEFAULT_ROOMS[0]));
+    }
+
+    arr.unshift(adminRoom);
+    return arr;
+  }
+
+  function getUserOwnedRoom() {
+    var u = getUser();
+    if (!roomsArr.length) loadRooms();
+    return roomsArr.find(function (r) {
+      return !isAdminRoom(r) && r.host && String(r.host.id) === String(u.id);
+    }) || null;
+  }
+
   function loadRooms() {
     try {
       var raw = localStorage.getItem(ROOMS_STORAGE_KEY);
       if (raw) {
         var parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length) {
-          roomsArr = parsed;
+          roomsArr = normalizeRoomsOrder(parsed);
+          saveRooms();
           return;
         }
       }
     } catch (e) {}
-    roomsArr = JSON.parse(JSON.stringify(DEFAULT_ROOMS));
+    roomsArr = normalizeRoomsOrder(JSON.parse(JSON.stringify(DEFAULT_ROOMS)));
+    saveRooms();
   }
 
   function saveRooms() {
     try {
+      roomsArr = normalizeRoomsOrder(roomsArr);
       localStorage.setItem(ROOMS_STORAGE_KEY, JSON.stringify(roomsArr));
     } catch (e) {}
   }
@@ -123,20 +185,106 @@
     document.head.appendChild(st);
   }
 
+  function renderAdBannerHTML() {
+    var item = ROOM_BANNERS[adBannerIdx] || ROOM_BANNERS[0];
+    var myRoom = getUserOwnedRoom();
+    var ctaLabel = item.action === 'my_room' ? (myRoom ? 'غرفتي' : '+ إنشاء غرفة') : item.cta;
+
+    return `
+      <div id="hikawi-rooms-ad-banner" class="mb-2.5">
+        <div onclick="handleRoomBannerClick('${esc(item.action)}')" class="cursor-pointer rounded-2xl p-3 bg-gradient-to-r from-[#3B126B] via-[#240947] to-[#4A2508] border border-[#FFD700]/60 shadow-lg relative overflow-hidden active:scale-[0.99] transition">
+          <div class="flex items-center justify-between gap-2.5">
+            <div class="w-11 h-11 rounded-2xl bg-black/35 border border-[#FFD700]/50 flex items-center justify-center text-2xl shrink-0 shadow">
+              ${esc(item.icon)}
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-1.5 mb-0.5">
+                <span class="px-2 py-0.5 rounded-full bg-[#FFD700] text-[#1A0833] text-[9px] font-black">${esc(item.badge)}</span>
+                <span class="text-xs font-black text-white truncate">${esc(item.title)}</span>
+              </div>
+              <p class="text-[10px] text-purple-100/85 leading-4 line-clamp-2">${esc(item.subtitle)}</p>
+            </div>
+            <span class="px-2.5 py-1.5 rounded-xl gold-gradient text-[#1A0833] text-[10px] font-black shrink-0 shadow">
+              ${esc(ctaLabel)}
+            </span>
+          </div>
+
+          <div class="flex items-center justify-center gap-1.5 mt-2" onclick="event.stopPropagation()">
+            ${ROOM_BANNERS.map(function (_, i) {
+              var active = i === adBannerIdx;
+              return `<button type="button" onclick="setRoomAdBanner(${i})" class="h-1.5 rounded-full transition-all ${active ? 'w-5 bg-[#FFD700]' : 'w-1.5 bg-white/30'}"></button>`;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function updateRoomsActionButton() {
+    var btn = document.getElementById('room-create-or-my-btn');
+    if (!btn) return;
+    var myRoom = getUserOwnedRoom();
+    btn.innerText = myRoom ? '🏠 غرفتي' : '+ إنشاء غرفة';
+  }
+
   function ensureRoomsSection() {
     var sec = document.getElementById('tab-rooms');
     if (!sec) return null;
 
     if (!document.getElementById('rooms-grid')) {
       sec.innerHTML = `
+        <div id="rooms-ad-banner-slot"></div>
         <div class="flex justify-between items-center mb-2.5">
           <span class="text-xs font-black text-[#FFD700]">🎙️ الغرف الصوتية</span>
-          <button type="button" onclick="openCreateRoom()" class="px-3.5 py-1.5 rounded-xl gold-gradient text-[#1A0833] text-xs font-black gold-glow">+ إنشاء غرفة</button>
+          <button id="room-create-or-my-btn" type="button" onclick="handleCreateOrMyRoom()" class="px-3.5 py-1.5 rounded-xl gold-gradient text-[#1A0833] text-xs font-black gold-glow">+ إنشاء غرفة</button>
         </div>
         <div id="rooms-grid" class="grid grid-cols-2 gap-2.5"></div>
       `;
     }
+
+    var bannerSlot = document.getElementById('rooms-ad-banner-slot');
+    if (bannerSlot) {
+      bannerSlot.innerHTML = renderAdBannerHTML();
+    }
+
+    updateRoomsActionButton();
     return document.getElementById('rooms-grid');
+  }
+
+  window.setRoomAdBanner = function (idx) {
+    adBannerIdx = idx % ROOM_BANNERS.length;
+    var bannerSlot = document.getElementById('rooms-ad-banner-slot');
+    if (bannerSlot) bannerSlot.innerHTML = renderAdBannerHTML();
+  };
+
+  window.handleRoomBannerClick = function (action) {
+    if (action === 'my_room') {
+      window.handleCreateOrMyRoom();
+      return;
+    }
+    if (action === 'coins') {
+      var coinBtn = document.querySelector('[onclick*="openTopup"], [onclick*="topup"], [onclick*="coin"]');
+      if (coinBtn) {
+        coinBtn.click();
+        return;
+      }
+      alert('اضغط على زر (+) بجانب رصيد الكوينز في الأعلى لشحن الكوينز 🪙');
+      return;
+    }
+    var grid = document.getElementById('rooms-grid');
+    if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  function startAdBannerRotation() {
+    if (adBannerTimer) clearInterval(adBannerTimer);
+    adBannerTimer = setInterval(function () {
+      var sec = document.getElementById('tab-rooms');
+      if (sec && !sec.classList.contains('hidden')) {
+        adBannerIdx = (adBannerIdx + 1) % ROOM_BANNERS.length;
+        var bannerSlot = document.getElementById('rooms-ad-banner-slot');
+        if (bannerSlot) bannerSlot.innerHTML = renderAdBannerHTML();
+      }
+    }, 4500);
   }
 
   function ensureRoomModals() {
@@ -350,18 +498,21 @@
   window.renderRoomsGrid = function () {
     try {
       if (!roomsArr.length) loadRooms();
+      roomsArr = normalizeRoomsOrder(roomsArr);
       var grid = ensureRoomsSection();
       if (!grid) return;
 
       grid.innerHTML = roomsArr.map(function (r) {
+        var pinnedAdmin = isAdminRoom(r);
         return `
-          <div onclick="enterRoom(${r.id})" class="royal-card rounded-2xl overflow-hidden cursor-pointer active:scale-95 transition">
+          <div onclick="enterRoom(${r.id})" class="royal-card rounded-2xl overflow-hidden cursor-pointer active:scale-95 transition ${pinnedAdmin ? 'border border-[#FFD700]/75 shadow-lg' : ''}">
             <div class="h-24 relative bg-[#2A0D4E] flex items-center justify-center">
               ${r.img ? `<img src="${esc(r.img)}" class="w-full h-full object-cover object-top" onerror="this.style.display='none'" />` : `<span class="text-4xl">${esc((r.host && r.host.av) || '🎙️')}</span>`}
+              ${pinnedAdmin ? `<span class="absolute top-1.5 right-1.5 bg-[#FFD700] text-[#1A0833] text-[9px] font-black px-2 py-0.5 rounded-full shadow">📌 مثبتة</span>` : ''}
               <span class="absolute bottom-1.5 left-1.5 bg-[#B026FF] text-[9px] font-bold px-2 py-0.5 rounded-full">🎙️ ${Number(r.mics || 10)}</span>
             </div>
             <div class="p-2 space-y-0.5">
-              <h4 class="text-xs font-black truncate">${esc(r.title)}</h4>
+              <h4 class="text-xs font-black truncate ${pinnedAdmin ? 'text-[#FFD700]' : ''}">${esc(r.title)}</h4>
               <p class="text-[10px] text-purple-300/80 truncate">${esc((r.host && r.host.name) || 'مضيف')}</p>
             </div>
           </div>
@@ -372,7 +523,21 @@
     }
   };
 
+  window.handleCreateOrMyRoom = function () {
+    var existingRoom = getUserOwnedRoom();
+    if (existingRoom) {
+      window.enterRoom(existingRoom.id);
+      return;
+    }
+    window.openCreateRoom();
+  };
+
   window.openCreateRoom = function () {
+    var existingRoom = getUserOwnedRoom();
+    if (existingRoom) {
+      window.enterRoom(existingRoom.id);
+      return;
+    }
     ensureRoomModals();
     var m = document.getElementById('create-modal');
     if (m) m.classList.remove('hidden');
@@ -384,6 +549,14 @@
   };
 
   window.createNewRoom = function () {
+    var existingRoom = getUserOwnedRoom();
+    if (existingRoom) {
+      window.closeCreateRoom();
+      window.renderRoomsGrid();
+      window.enterRoom(existingRoom.id);
+      return;
+    }
+
     var inp = document.getElementById('r-title');
     var sel = document.getElementById('r-mics');
     var title = inp ? inp.value.trim() : '';
@@ -400,7 +573,7 @@
       host: { id: u.id, name: u.name, av: u.av || '👑' }
     };
 
-    roomsArr.unshift(nr);
+    roomsArr.splice(1, 0, nr);
     saveRooms();
     if (inp) inp.value = '';
     window.closeCreateRoom();
@@ -681,6 +854,11 @@
 
   window.saveRoomTitle = function () {
     if (!activeRoom) return;
+    if (isAdminRoom(activeRoom)) {
+      alert('غرفة الإدارة ثابتة الاسم ولا يمكن تغيير اسمها 📌');
+      window.closeRoomSet();
+      return;
+    }
     var inp = document.getElementById('set-title');
     var head = document.getElementById('r-head');
     if (!inp) return;
@@ -866,6 +1044,7 @@
     loadRooms();
     ensureRoomModals();
     attachObserver();
+    startAdBannerRotation();
     window.renderRoomsGrid();
   };
 
