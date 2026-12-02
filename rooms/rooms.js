@@ -2,6 +2,8 @@
   var ROOMS_STORAGE_KEY = 'hikawi_queen_rooms_v3';
   var REPORTS_STORAGE_KEY = 'hikawi_queen_reports_v1';
   var BIG_GIFT_THRESHOLD = 250;
+  var DAILY_SUBDOMAIN = 'hikawi-queen';
+  var DAILY_SDK_URL = 'https://unpkg.com/@daily-co/daily-js';
 
   var FIREBASE_CONFIG = {
     apiKey: "AIzaSyD-gSaq6GTuHeVUO-ZVLT3q8O-zPMouRtU",
@@ -19,6 +21,13 @@
   var messagesUnsubscribe = null;
   var renderedMessageIds = {};
 
+  // حالة اتصال الصوت الحقيقي عبر Daily
+  var roomDailyCall = null;
+  var roomDailyConnected = false;
+  var roomDailyJoining = false;
+  var roomDailyStatus = '';
+  var roomRemoteAudioEls = {};
+
   function initFirestore() {
     if (db) return db;
     try {
@@ -35,12 +44,12 @@
   }
 
   var DEFAULT_ROOMS = [
-    { id: 1001, title: 'غرفة الإدارة', pinned: true, mics: 10, theme: 'queen', img: 'welcome.png', host: { id: 'host_1001', name: 'الملكة حكاوي', av: '👸' } },
-    { id: 1002, title: 'سهرة الصعيد والجدعان', mics: 15, theme: 'gold', img: '', host: { id: 'host_1002', name: 'أبو الفوارس', av: '🦁' } },
-    { id: 1003, title: 'مجلس الملوك VIP', mics: 5, theme: 'crimson', img: '', host: { id: 'host_1003', name: 'كابتن مصر', av: '🦅' } },
-    { id: 1004, title: 'سهرة النجوم 25 مايك', mics: 25, theme: 'neon', img: '', host: { id: 'host_1004', name: 'نور الهدى', av: '🦋' } },
-    { id: 1005, title: 'قعدة القرين والشرقية', mics: 10, theme: 'emerald', img: '', host: { id: 'host_1005', name: 'وليد الصعيدي', av: '👑' } },
-    { id: 1006, title: 'ليلة الطرب والمواويل', mics: 10, theme: 'blue', img: '', host: { id: 'host_1006', name: 'صوت الليل', av: '🎙️' } }
+    { id: 1001, title: 'غرفة الإدارة', pinned: true, mics: 10, theme: 'queen', img: 'welcome.png', host: { id: 'host_1001', name: 'الملكة حكاوي', av: '👸' }, mutedUsers: [], bannedUsers: [] },
+    { id: 1002, title: 'سهرة الصعيد والجدعان', mics: 15, theme: 'gold', img: '', host: { id: 'host_1002', name: 'أبو الفوارس', av: '🦁' }, mutedUsers: [], bannedUsers: [] },
+    { id: 1003, title: 'مجلس الملوك VIP', mics: 5, theme: 'crimson', img: '', host: { id: 'host_1003', name: 'كابتن مصر', av: '🦅' }, mutedUsers: [], bannedUsers: [] },
+    { id: 1004, title: 'سهرة النجوم 25 مايك', mics: 25, theme: 'neon', img: '', host: { id: 'host_1004', name: 'نور الهدى', av: '🦋' }, mutedUsers: [], bannedUsers: [] },
+    { id: 1005, title: 'قعدة القرين والشرقية', mics: 10, theme: 'emerald', img: '', host: { id: 'host_1005', name: 'وليد الصعيدي', av: '👑' }, mutedUsers: [], bannedUsers: [] },
+    { id: 1006, title: 'ليلة الطرب والمواويل', mics: 10, theme: 'blue', img: '', host: { id: 'host_1006', name: 'صوت الليل', av: '🎙️' }, mutedUsers: [], bannedUsers: [] }
   ];
 
   var ROOM_BANNERS = [
@@ -127,6 +136,250 @@
     return window.currentUser;
   }
 
+  function samePerson(a, b) {
+    if (!a || !b) return false;
+    if (a.id && b.id && String(a.id) === String(b.id)) return true;
+    if (a.name && b.name && String(a.name).trim() === String(b.name).trim()) return true;
+    return false;
+  }
+
+  function isRoomOwner(room) {
+    var u = getUser();
+    if (!room || !room.host) return false;
+    return samePerson(room.host, u);
+  }
+
+  function ensureModerationArrays(room) {
+    if (!room) return;
+    if (!Array.isArray(room.mutedUsers)) room.mutedUsers = [];
+    if (!Array.isArray(room.bannedUsers)) room.bannedUsers = [];
+  }
+
+  function isUserMutedInRoom(room, targetUser) {
+    if (!room || !targetUser) return false;
+    ensureModerationArrays(room);
+    return room.mutedUsers.some(function (m) {
+      return samePerson(m, targetUser);
+    });
+  }
+
+  function isUserBannedFromRoom(room, targetUser) {
+    if (!room || !targetUser) return false;
+    ensureModerationArrays(room);
+    return room.bannedUsers.some(function (b) {
+      return samePerson(b, targetUser);
+    });
+  }
+
+  function isUserOnAnyMic() {
+    var u = getUser();
+    return Array.isArray(roomMics) && roomMics.some(function (s) {
+      return s && s.user && samePerson(s.user, u);
+    });
+  }
+
+  function loadRoomDailySdk() {
+    return new Promise(function (resolve, reject) {
+      if (window.DailyIframe) {
+        resolve(window.DailyIframe);
+        return;
+      }
+      var existing = document.getElementById('daily-js-sdk');
+      if (existing) {
+        existing.addEventListener('load', function () {
+          window.DailyIframe ? resolve(window.DailyIframe) : reject(new Error('DailyIframe unavailable'));
+        });
+        existing.addEventListener('error', function () {
+          reject(new Error('Failed to load Daily SDK'));
+        });
+        return;
+      }
+      var sc = document.createElement('script');
+      sc.id = 'daily-js-sdk';
+      sc.src = DAILY_SDK_URL;
+      sc.async = true;
+      sc.onload = function () {
+        window.DailyIframe ? resolve(window.DailyIframe) : reject(new Error('DailyIframe unavailable'));
+      };
+      sc.onerror = function () {
+        reject(new Error('Failed to load Daily SDK'));
+      };
+      document.head.appendChild(sc);
+    });
+  }
+
+  function clearRoomRemoteAudio() {
+    Object.keys(roomRemoteAudioEls).forEach(function (pid) {
+      var el = roomRemoteAudioEls[pid];
+      if (el) {
+        el.srcObject = null;
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }
+    });
+    roomRemoteAudioEls = {};
+  }
+
+  function updateRoomVoiceStatusUI() {
+    var bar = document.getElementById('room-voice-status');
+    if (!bar || !activeRoom) return;
+    var u = getUser();
+    var mutedByHost = isUserMutedInRoom(activeRoom, u);
+    var onMic = isUserOnAnyMic();
+
+    if (mutedByHost) {
+      bar.innerText = '🔇 تم كتم صوتك من صاحب الغرفة';
+      bar.className = 'relative z-10 px-3 py-1 bg-red-950/85 border-b border-red-400/40 text-[10px] font-black text-red-200 text-center shrink-0';
+      return;
+    }
+
+    if (roomDailyJoining) {
+      bar.innerText = '⏳ جاري ربط الصوت المباشر (Daily)...';
+      bar.className = 'relative z-10 px-3 py-1 bg-[#240947] border-b border-[#FFD700]/25 text-[10px] font-bold text-amber-300 text-center shrink-0';
+      return;
+    }
+
+    if (roomDailyConnected) {
+      if (onMic && !micMuted) {
+        bar.innerText = '🎙️ أنت على المايك الآن — صوتك مسموع للغرفة عبر Daily';
+        bar.className = 'relative z-10 px-3 py-1 bg-emerald-950/85 border-b border-emerald-400/40 text-[10px] font-black text-emerald-200 text-center shrink-0';
+      } else if (onMic && micMuted) {
+        bar.innerText = '🔇 أنت على المايك (المايك مكتوم حالياً)';
+        bar.className = 'relative z-10 px-3 py-1 bg-amber-950/80 border-b border-amber-400/35 text-[10px] font-bold text-amber-200 text-center shrink-0';
+      } else {
+        bar.innerText = '🎧 متصل صوتياً بالروم — اضغط على مايك فارغ للتحدث';
+        bar.className = 'relative z-10 px-3 py-1 bg-[#1D0738] border-b border-[#FFD700]/25 text-[10px] font-bold text-[#FFD700] text-center shrink-0';
+      }
+      return;
+    }
+
+    bar.innerText = roomDailyStatus || '🔊 غرفة صوتية جاهزة';
+    bar.className = 'relative z-10 px-3 py-1 bg-[#1A0633] border-b border-purple-500/20 text-[10px] text-purple-200/80 text-center shrink-0';
+  }
+
+  async function syncRoomLocalMicWithDaily() {
+    var u = getUser();
+    var mutedByHost = activeRoom ? isUserMutedInRoom(activeRoom, u) : false;
+    var shouldTransmit = isUserOnAnyMic() && !micMuted && !mutedByHost;
+    updateRoomVoiceStatusUI();
+    if (!roomDailyCall || !roomDailyConnected) return;
+    try {
+      await roomDailyCall.setLocalAudio(shouldTransmit);
+    } catch (e) {
+      console.warn('setLocalAudio error:', e);
+    }
+  }
+
+  async function joinDailyForAudioRoom(room) {
+    if (!room || roomDailyJoining) return;
+    roomDailyJoining = true;
+    roomDailyConnected = false;
+    roomDailyStatus = 'جاري الاتصال بغرفة الصوت...';
+    updateRoomVoiceStatusUI();
+
+    try {
+      var DailyIframe = await loadRoomDailySdk();
+      if (roomDailyCall) {
+        try { await roomDailyCall.leave(); } catch (e) {}
+        try { await roomDailyCall.destroy(); } catch (e) {}
+        roomDailyCall = null;
+      }
+
+      var u = getUser();
+      var safeRoomSlug = 'hikawi-room-' + String(room.id).replace(/[^a-zA-Z0-9_-]/g, '');
+      var roomUrl = 'https://' + DAILY_SUBDOMAIN + '.daily.co/' + safeRoomSlug;
+      var startWithMic = isUserOnAnyMic() && !micMuted && !isUserMutedInRoom(room, u);
+
+      roomDailyCall = DailyIframe.createCallObject({
+        audioSource: startWithMic,
+        videoSource: false
+      });
+
+      roomDailyCall.on('joined-meeting', function () {
+        roomDailyJoining = false;
+        roomDailyConnected = true;
+        roomDailyStatus = 'متصل صوتياً عبر Daily';
+        syncRoomLocalMicWithDaily();
+      });
+
+      roomDailyCall.on('track-started', function (ev) {
+        if (!ev || !ev.participant || ev.participant.local || !ev.track || ev.track.kind !== 'audio') return;
+        var pid = ev.participant.session_id || 'peer';
+        var audioEl = roomRemoteAudioEls[pid];
+        if (!audioEl) {
+          audioEl = document.createElement('audio');
+          audioEl.autoplay = true;
+          audioEl.playsInline = true;
+          document.body.appendChild(audioEl);
+          roomRemoteAudioEls[pid] = audioEl;
+        }
+        audioEl.srcObject = new MediaStream([ev.track]);
+        audioEl.play().catch(function () {});
+      });
+
+      roomDailyCall.on('track-stopped', function (ev) {
+        if (!ev || !ev.participant || !ev.track || ev.track.kind !== 'audio') return;
+        var pid = ev.participant.session_id;
+        var audioEl = roomRemoteAudioEls[pid];
+        if (audioEl) {
+          audioEl.srcObject = null;
+          if (audioEl.parentNode) audioEl.parentNode.removeChild(audioEl);
+          delete roomRemoteAudioEls[pid];
+        }
+      });
+
+      roomDailyCall.on('participant-left', function (ev) {
+        if (!ev || !ev.participant) return;
+        var pid = ev.participant.session_id;
+        var audioEl = roomRemoteAudioEls[pid];
+        if (audioEl) {
+          audioEl.srcObject = null;
+          if (audioEl.parentNode) audioEl.parentNode.removeChild(audioEl);
+          delete roomRemoteAudioEls[pid];
+        }
+      });
+
+      roomDailyCall.on('left-meeting', function () {
+        roomDailyConnected = false;
+        roomDailyJoining = false;
+        clearRoomRemoteAudio();
+        updateRoomVoiceStatusUI();
+      });
+
+      roomDailyCall.on('error', function (err) {
+        roomDailyJoining = false;
+        roomDailyConnected = false;
+        roomDailyStatus = 'وضع الروم نشط (تأكد من إذن المايكروفون أو إعداد الغرفة في Daily)';
+        updateRoomVoiceStatusUI();
+        console.warn('Room Daily error:', err);
+      });
+
+      await roomDailyCall.join({
+        url: roomUrl,
+        userName: (u.av ? u.av + ' ' : '') + (u.name || 'عضو')
+      });
+    } catch (err) {
+      roomDailyJoining = false;
+      roomDailyConnected = false;
+      roomDailyStatus = 'وضع الروم نشط (تعذر فتح صوت Daily حالياً)';
+      updateRoomVoiceStatusUI();
+      console.warn('joinDailyForAudioRoom error:', err);
+    }
+  }
+
+  function leaveDailyForAudioRoom() {
+    clearRoomRemoteAudio();
+    roomDailyConnected = false;
+    roomDailyJoining = false;
+    roomDailyStatus = '';
+    var instance = roomDailyCall;
+    roomDailyCall = null;
+    if (instance) {
+      instance.leave().catch(function () {}).finally(function () {
+        instance.destroy().catch(function () {});
+      });
+    }
+  }
+
   function isAdminRoom(r) {
     return !!(r && (r.pinned || Number(r.id) === 1001 || r.img === 'welcome.png'));
   }
@@ -145,6 +398,8 @@
       adminRoom = JSON.parse(JSON.stringify(DEFAULT_ROOMS[0]));
     }
 
+    ensureModerationArrays(adminRoom);
+    arr.forEach(ensureModerationArrays);
     arr.unshift(adminRoom);
     return arr;
   }
@@ -165,7 +420,7 @@
     var u = getUser();
     if (!roomsArr.length) loadRoomsLocal();
     return roomsArr.find(function (r) {
-      return !isAdminRoom(r) && r.host && String(r.host.id) === String(u.id);
+      return !isAdminRoom(r) && r.host && samePerson(r.host, u);
     }) || null;
   }
 
@@ -195,6 +450,7 @@
   function syncRoomToFirestore(room) {
     var firestore = initFirestore();
     if (!firestore || !room || !room.id) return;
+    ensureModerationArrays(room);
     var docData = {
       id: Number(room.id),
       title: room.title || 'غرفة صوتية',
@@ -204,6 +460,8 @@
       img: room.img || '',
       host: room.host || { id: 'host', name: 'مضيف', av: '👑' },
       micSlots: Array.isArray(room.micSlots) ? room.micSlots : buildMicsArray(room.mics || 10, []),
+      mutedUsers: room.mutedUsers,
+      bannedUsers: room.bannedUsers,
       updatedAt: Date.now()
     };
     firestore.collection('rooms').doc(String(room.id)).set(docData, { merge: true }).catch(function (err) {
@@ -232,6 +490,7 @@
       snapshot.forEach(function (doc) {
         var data = doc.data();
         if (data && data.id) {
+          ensureModerationArrays(data);
           fetched.push(data);
         }
       });
@@ -270,6 +529,15 @@
       activeRoom.theme = data.theme || activeRoom.theme || 'queen';
       activeRoom.img = data.img !== undefined ? data.img : activeRoom.img;
       activeRoom.host = data.host || activeRoom.host;
+      activeRoom.mutedUsers = Array.isArray(data.mutedUsers) ? data.mutedUsers : [];
+      activeRoom.bannedUsers = Array.isArray(data.bannedUsers) ? data.bannedUsers : [];
+
+      var currentUser = getUser();
+      if (!isRoomOwner(activeRoom) && isUserBannedFromRoom(activeRoom, currentUser)) {
+        alert('تم طردك من هذه الغرفة بواسطة صاحب الغرفة 🚫');
+        window.leaveRoom();
+        return;
+      }
 
       var head = document.getElementById('r-head');
       var sub = document.getElementById('r-sub');
@@ -284,6 +552,8 @@
         roomMics = buildMicsArray(activeRoom.mics, roomMics);
       }
       window.renderMics();
+      syncRoomLocalMicWithDaily();
+      refreshRoomSetModalIfOpen();
     });
 
     messagesUnsubscribe = firestore.collection('rooms').doc(String(roomId))
@@ -305,6 +575,8 @@
             list.innerHTML += `<div class="text-[11px] bg-[#2D0E54]/85 border border-[#FFD700]/40 text-[#FFD700] rounded-xl px-2.5 py-1">🎁 ${esc(m.text)}</div>`;
           } else if (m.type === 'report') {
             list.innerHTML += `<div class="text-[11px] bg-red-950/60 border border-red-400/30 text-red-200 rounded-xl px-2.5 py-1">🚩 ${esc(m.text)}</div>`;
+          } else if (m.type === 'mod') {
+            list.innerHTML += `<div class="text-[11px] bg-amber-950/75 border border-amber-400/40 text-amber-200 rounded-xl px-2.5 py-1">🛡️ ${esc(m.text)}</div>`;
           } else {
             list.innerHTML += `<div class="text-[11px] bg-black/35 rounded-xl px-2.5 py-1"><span class="font-black text-[#FFD700]">${esc(m.senderName || 'عضو')}:</span> <span class="text-white">${esc(m.text)}</span></div>`;
           }
@@ -519,6 +791,8 @@
           </div>
         </div>
 
+        <div id="room-voice-status" class="relative z-10 px-3 py-1 bg-[#1A0633] border-b border-purple-500/20 text-[10px] text-purple-200/80 text-center shrink-0">🔊 غرفة صوتية جاهزة</div>
+
         <div class="relative z-10 flex-1 px-2 pt-2 pb-1 flex flex-col items-center justify-start overflow-y-auto">
           <div id="host-slot" class="mb-2 flex flex-col items-center"></div>
           <div id="mics-grid" class="w-full grid grid-cols-5 gap-y-1.5 gap-x-1"></div>
@@ -529,10 +803,7 @@
             <span id="mic-sheet-title" class="text-xs font-black text-[#FFD700]"></span>
             <button type="button" onclick="closeMicUserSheet()" class="w-6 h-6 rounded-full bg-white/10 text-xs font-bold">✕</button>
           </div>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" id="mic-sheet-gift-btn" class="py-2 px-2.5 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">🎁 إرسال هدية</button>
-            <button type="button" id="mic-sheet-report-btn" class="py-2 px-2.5 rounded-xl bg-red-600/85 border border-red-300/40 text-white text-xs font-black">🚩 إبلاغ عن المستخدم</button>
-          </div>
+          <div id="mic-sheet-actions" class="grid grid-cols-2 gap-2"></div>
         </div>
 
         <div class="relative z-10 px-3 pb-1 shrink-0">
@@ -594,6 +865,10 @@
             <div>
               <label class="block text-[11px] font-bold text-[#FFD700] mb-1">لون وخلفية الغرفة:</label>
               <div class="grid grid-cols-3 gap-2" id="set-themes-grid"></div>
+            </div>
+            <div id="set-banned-section" class="space-y-1.5 pt-1 border-t border-purple-500/20">
+              <label class="block text-[11px] font-bold text-[#FFD700]">🚫 المطرودون من الغرفة (فك الطرد):</label>
+              <div id="set-banned-list" class="space-y-1.5"></div>
             </div>
           </div>
         </div>
@@ -741,7 +1016,9 @@
       theme: 'queen',
       img: '',
       host: { id: u.id, name: u.name, av: u.av || '👑' },
-      micSlots: buildMicsArray(mics, [])
+      micSlots: buildMicsArray(mics, []),
+      mutedUsers: [],
+      bannedUsers: []
     };
 
     roomsArr.splice(1, 0, nr);
@@ -758,6 +1035,12 @@
     ensureRoomModals();
     var r = roomsArr.find(function (x) { return Number(x.id) === Number(roomId); });
     if (!r) return;
+
+    ensureModerationArrays(r);
+    var u = getUser();
+    if (!isRoomOwner(r) && isUserBannedFromRoom(r, u)) {
+      return alert('أنت مطرود من هذه الغرفة حالياً، يمكن لصاحب الغرفة فك الطرد من الإعدادات 🚫');
+    }
 
     activeRoom = r;
     inspectedMicIdx = null;
@@ -783,6 +1066,8 @@
 
     var screen = document.getElementById('room-screen');
     if (screen) screen.classList.remove('hidden');
+
+    joinDailyForAudioRoom(r);
   };
 
   window.leaveRoom = function () {
@@ -790,7 +1075,7 @@
       var u = getUser();
       var changed = false;
       roomMics.forEach(function (s) {
-        if (s && s.user && String(s.user.id) === String(u.id)) {
+        if (s && s.user && samePerson(s.user, u)) {
           s.user = null;
           changed = true;
         }
@@ -810,6 +1095,8 @@
       messagesUnsubscribe();
       messagesUnsubscribe = null;
     }
+
+    leaveDailyForAudioRoom();
 
     activeRoom = null;
     inspectedMicIdx = null;
@@ -840,18 +1127,21 @@
     if (grid) {
       grid.innerHTML = roomMics.map(function (s, idx) {
         var occupied = !!s.user;
-        var isMe = occupied && String(s.user.id) === String(u.id);
-        var activePulse = occupied && !(isMe && micMuted) ? 'mic-live-pulse' : '';
+        var isMe = occupied && samePerson(s.user, u);
+        var mutedByHost = occupied && isUserMutedInRoom(activeRoom, s.user);
+        var activePulse = occupied && !mutedByHost && !(isMe && micMuted) ? 'mic-live-pulse' : '';
         return `
-          <div class="flex flex-col items-center">
-            <div id="slot-${idx}" onclick="onMicClick(${idx})" class="w-10 h-10 rounded-full ${occupied ? 'bg-[#361163] border border-[#FFD700]' : 'bg-[#1D0838]/90 border border-purple-400/30'} ${activePulse} flex items-center justify-center text-base cursor-pointer active:scale-95 transition">
+          <div class="flex flex-col items-center relative">
+            <div id="slot-${idx}" onclick="onMicClick(${idx})" class="w-10 h-10 rounded-full ${occupied ? 'bg-[#361163] border border-[#FFD700]' : 'bg-[#1D0838]/90 border border-purple-400/30'} ${activePulse} flex items-center justify-center text-base cursor-pointer active:scale-95 transition relative">
               ${occupied ? esc(s.user.av) : '🎙️'}
+              ${mutedByHost ? `<span class="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-red-600 text-[9px] flex items-center justify-center border border-white">🔇</span>` : ''}
             </div>
             <span class="text-[9px] text-purple-200 truncate max-w-[54px] mt-0.5">${occupied ? esc(s.user.name) + (isMe ? ' (أنت)' : '') : 'مايك ' + s.idx}</span>
           </div>
         `;
       }).join('');
     }
+    updateRoomVoiceStatusUI();
   };
 
   window.onMicClick = function (idx) {
@@ -860,8 +1150,11 @@
     if (!s || !activeRoom) return;
 
     if (!s.user) {
+      if (!isRoomOwner(activeRoom) && isUserMutedInRoom(activeRoom, u)) {
+        alert('أنت مكتوم من صاحب الغرفة حالياً 🔇');
+      }
       roomMics.forEach(function (item) {
-        if (item.user && String(item.user.id) === String(u.id)) item.user = null;
+        if (item.user && samePerson(item.user, u)) item.user = null;
       });
       s.user = { id: u.id, name: u.name, av: u.av || '👑' };
       activeRoom.micSlots = roomMics;
@@ -872,10 +1165,11 @@
       window.closeMicUserSheet();
       window.selectGiftTarget('mic', idx, '🎙️ مايك ' + s.idx);
       window.renderMics();
+      syncRoomLocalMicWithDaily();
       return;
     }
 
-    if (String(s.user.id) === String(u.id)) {
+    if (samePerson(s.user, u)) {
       s.user = null;
       activeRoom.micSlots = roomMics;
       saveRoomsLocal();
@@ -884,6 +1178,7 @@
       inspectedMicIdx = null;
       window.closeMicUserSheet();
       window.renderMics();
+      syncRoomLocalMicWithDaily();
       return;
     }
 
@@ -892,33 +1187,162 @@
 
   function openMicUserSheet(idx) {
     var s = roomMics[idx];
-    if (!s || !s.user) return;
+    if (!s || !s.user || !activeRoom) return;
     inspectedMicIdx = idx;
+
+    var targetUser = s.user;
+    var ownerMode = isRoomOwner(activeRoom) && !samePerson(targetUser, activeRoom.host);
+    var alreadyMuted = isUserMutedInRoom(activeRoom, targetUser);
 
     var sheet = document.getElementById('mic-user-sheet');
     var titleEl = document.getElementById('mic-sheet-title');
-    var giftBtn = document.getElementById('mic-sheet-gift-btn');
-    var reportBtn = document.getElementById('mic-sheet-report-btn');
+    var actionsEl = document.getElementById('mic-sheet-actions');
 
     if (titleEl) {
-      titleEl.innerText = (s.user.av || '👤') + ' ' + s.user.name + ' (مايك ' + s.idx + ')';
+      titleEl.innerText = (targetUser.av || '👤') + ' ' + targetUser.name + ' (مايك ' + s.idx + ')' + (alreadyMuted ? ' • 🔇 مكتوم' : '');
     }
-    if (giftBtn) {
-      giftBtn.onclick = function () {
-        window.selectGiftTarget('mic', idx, s.user.name);
-        window.closeMicUserSheet();
-        window.openGifts();
-      };
-    }
-    if (reportBtn) {
-      reportBtn.onclick = function () {
-        var targetUser = s.user;
-        window.closeMicUserSheet();
-        openUserReportModal(targetUser.name, targetUser.id);
-      };
+
+    if (actionsEl) {
+      if (ownerMode) {
+        actionsEl.className = 'grid grid-cols-2 gap-1.5';
+        actionsEl.innerHTML = `
+          <button type="button" onclick="modToggleMuteUser(${idx})" class="py-2 px-2 rounded-xl ${alreadyMuted ? 'bg-emerald-600/85 border border-emerald-300/40' : 'bg-amber-600/85 border border-amber-300/40'} text-white text-[11px] font-black">${alreadyMuted ? '🔊 فك الكتم' : '🔇 كتم الصوت'}</button>
+          <button type="button" onclick="modKickUser(${idx})" class="py-2 px-2 rounded-xl bg-red-600/90 border border-red-300/40 text-white text-[11px] font-black">🚫 طرد من الغرفة</button>
+          <button type="button" onclick="modGiftFromSheet(${idx})" class="py-2 px-2 rounded-xl gold-gradient text-[#1A0833] text-[11px] font-black">🎁 إرسال هدية</button>
+          <button type="button" onclick="modReportFromSheet(${idx})" class="py-2 px-2 rounded-xl bg-white/10 border border-white/20 text-purple-100 text-[11px] font-bold">🚩 إبلاغ</button>
+        `;
+      } else {
+        actionsEl.className = 'grid grid-cols-2 gap-2';
+        actionsEl.innerHTML = `
+          <button type="button" onclick="modGiftFromSheet(${idx})" class="py-2 px-2.5 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">🎁 إرسال هدية</button>
+          <button type="button" onclick="modReportFromSheet(${idx})" class="py-2 px-2.5 rounded-xl bg-red-600/85 border border-red-300/40 text-white text-xs font-black">🚩 إبلاغ عن المستخدم</button>
+        `;
+      }
     }
 
     if (sheet) sheet.classList.remove('hidden');
+  }
+
+  window.modGiftFromSheet = function (idx) {
+    var s = roomMics[idx];
+    if (!s || !s.user) return;
+    window.selectGiftTarget('mic', idx, s.user.name);
+    window.closeMicUserSheet();
+    window.openGifts();
+  };
+
+  window.modReportFromSheet = function (idx) {
+    var s = roomMics[idx];
+    if (!s || !s.user) return;
+    var targetUser = s.user;
+    window.closeMicUserSheet();
+    openUserReportModal(targetUser.name, targetUser.id);
+  };
+
+  window.modToggleMuteUser = function (idx) {
+    if (!activeRoom || !isRoomOwner(activeRoom)) return;
+    var s = roomMics[idx];
+    if (!s || !s.user) return;
+    ensureModerationArrays(activeRoom);
+
+    var target = s.user;
+    var existingIdx = activeRoom.mutedUsers.findIndex(function (m) {
+      return samePerson(m, target);
+    });
+
+    var actor = getUser();
+    if (existingIdx !== -1) {
+      activeRoom.mutedUsers.splice(existingIdx, 1);
+      pushRoomMessage('mod', actor.name, 'فك كتم الصوت عن ' + target.name);
+    } else {
+      activeRoom.mutedUsers.push({ id: target.id || '', name: target.name, av: target.av || '👤' });
+      pushRoomMessage('mod', actor.name, 'كتم صوت ' + target.name + ' في الغرفة');
+    }
+
+    saveRoomsLocal();
+    syncRoomToFirestore(activeRoom);
+    window.closeMicUserSheet();
+    window.renderMics();
+    syncRoomLocalMicWithDaily();
+  };
+
+  window.modKickUser = function (idx) {
+    if (!activeRoom || !isRoomOwner(activeRoom)) return;
+    var s = roomMics[idx];
+    if (!s || !s.user) return;
+    ensureModerationArrays(activeRoom);
+
+    var target = s.user;
+    if (!isUserBannedFromRoom(activeRoom, target)) {
+      activeRoom.bannedUsers.push({ id: target.id || '', name: target.name, av: target.av || '👤' });
+    }
+
+    roomMics.forEach(function (slot) {
+      if (slot && slot.user && samePerson(slot.user, target)) {
+        slot.user = null;
+      }
+    });
+
+    activeRoom.micSlots = roomMics;
+    var actor = getUser();
+    saveRoomsLocal();
+    syncRoomToFirestore(activeRoom);
+    pushRoomMessage('mod', actor.name, 'طرد ' + target.name + ' من الغرفة');
+
+    window.closeMicUserSheet();
+    window.renderMics();
+    alert('تم طرد ' + target.name + ' من الغرفة، ويمكن فك الطرد من الإعدادات ⚙️');
+  };
+
+  window.unbanRoomUser = function (index) {
+    if (!activeRoom || !isRoomOwner(activeRoom)) return;
+    ensureModerationArrays(activeRoom);
+    var removed = activeRoom.bannedUsers.splice(index, 1)[0];
+    var actor = getUser();
+    saveRoomsLocal();
+    syncRoomToFirestore(activeRoom);
+    if (removed && removed.name) {
+      pushRoomMessage('mod', actor.name, 'فك الطرد عن ' + removed.name);
+    }
+    renderBannedUsersSection();
+  };
+
+  function renderBannedUsersSection() {
+    var sec = document.getElementById('set-banned-section');
+    var listEl = document.getElementById('set-banned-list');
+    if (!sec || !listEl || !activeRoom) return;
+
+    if (!isRoomOwner(activeRoom)) {
+      sec.classList.add('hidden');
+      return;
+    }
+
+    sec.classList.remove('hidden');
+    ensureModerationArrays(activeRoom);
+
+    if (!activeRoom.bannedUsers.length) {
+      listEl.innerHTML = `<p class="text-[11px] text-purple-300/75 bg-[#140426] rounded-xl px-3 py-2">لا يوجد مطرودون في هذه الغرفة حالياً.</p>`;
+      return;
+    }
+
+    listEl.innerHTML = activeRoom.bannedUsers.map(function (b, i) {
+      return `
+        <div class="flex items-center justify-between gap-2 bg-[#140426] border border-purple-500/25 rounded-xl px-3 py-1.5">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-sm">${esc(b.av || '👤')}</span>
+            <span class="text-xs font-bold text-white truncate">${esc(b.name || 'مستخدم')}</span>
+          </div>
+          <button type="button" onclick="unbanRoomUser(${i})" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-black shrink-0">فك الطرد</button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function refreshRoomSetModalIfOpen() {
+    var modal = document.getElementById('set-modal');
+    if (modal && !modal.classList.contains('hidden') && activeRoom) {
+      renderBannedUsersSection();
+    }
   }
 
   window.closeMicUserSheet = function () {
@@ -1004,10 +1428,30 @@
   };
 
   window.toggleMute = function () {
+    var u = getUser();
+    if (activeRoom && !isRoomOwner(activeRoom) && isUserMutedInRoom(activeRoom, u)) {
+      micMuted = true;
+      var mBtn = document.getElementById('mute-btn');
+      if (mBtn) mBtn.innerText = '🔇';
+      syncRoomLocalMicWithDaily();
+      return alert('أنت مكتوم من صاحب الغرفة حالياً 🔇');
+    }
+
+    if (!isUserOnAnyMic()) {
+      var freeIdx = roomMics.findIndex(function (s) { return !s.user; });
+      if (freeIdx !== -1) {
+        micMuted = false;
+        var btn0 = document.getElementById('mute-btn');
+        if (btn0) btn0.innerText = '🎙️';
+        window.onMicClick(freeIdx);
+        return;
+      }
+    }
     micMuted = !micMuted;
     var btn = document.getElementById('mute-btn');
     if (btn) btn.innerText = micMuted ? '🔇' : '🎙️';
     window.renderMics();
+    syncRoomLocalMicWithDaily();
   };
 
   function pushRoomMessage(type, senderName, text) {
@@ -1073,6 +1517,7 @@
       }).join('');
     }
 
+    renderBannedUsersSection();
     if (modal) modal.classList.remove('hidden');
   };
 
@@ -1112,6 +1557,7 @@
     saveRoomsLocal();
     syncRoomToFirestore(activeRoom);
     window.renderMics();
+    syncRoomLocalMicWithDaily();
     window.renderRoomsGrid();
     window.openRoomSet();
   };
@@ -1180,7 +1626,7 @@
   function getGiftSenderEl() {
     try {
       var u = getUser();
-      var myIdx = roomMics.findIndex(function (s) { return s && s.user && String(s.user.id) === String(u.id); });
+      var myIdx = roomMics.findIndex(function (s) { return s && s.user && samePerson(s.user, u); });
       if (myIdx !== -1) {
         var mySlot = document.getElementById('slot-' + myIdx);
         if (mySlot) return mySlot;
@@ -1241,6 +1687,10 @@
     var g = ROOM_GIFTS[selectedGiftIdx] || ROOM_GIFTS[0];
     var u = getUser();
     if (Number(u.coins || 0) < g.price) {
+      if (typeof window.openGooglePlayTopup === 'function') {
+        window.openGooglePlayTopup();
+        return;
+      }
       return alert('رصيد الكوينز غير كافٍ، اشحن رصيدك من Google Play أولاً 🔒');
     }
 
