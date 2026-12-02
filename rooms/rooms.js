@@ -3,6 +3,37 @@
   var REPORTS_STORAGE_KEY = 'hikawi_queen_reports_v1';
   var BIG_GIFT_THRESHOLD = 250;
 
+  var FIREBASE_CONFIG = {
+    apiKey: "AIzaSyD-gSaq6GTuHeVUO-ZVLT3q8O-zPMouRtU",
+    authDomain: "waled-8d03c.firebaseapp.com",
+    projectId: "waled-8d03c",
+    storageBucket: "waled-8d03c.firebasestorage.app",
+    messagingSenderId: "687999441241",
+    appId: "1:687999441241:web:9d3f1ff22720a91a63d448",
+    measurementId: "G-W1F3F7T39J"
+  };
+
+  var db = null;
+  var roomsUnsubscribe = null;
+  var activeRoomUnsubscribe = null;
+  var messagesUnsubscribe = null;
+  var renderedMessageIds = {};
+
+  function initFirestore() {
+    if (db) return db;
+    try {
+      if (typeof firebase !== 'undefined') {
+        if (!firebase.apps || !firebase.apps.length) {
+          firebase.initializeApp(FIREBASE_CONFIG);
+        }
+        db = firebase.firestore();
+      }
+    } catch (e) {
+      console.error('Firestore init error:', e);
+    }
+    return db;
+  }
+
   var DEFAULT_ROOMS = [
     { id: 1001, title: 'غرفة الإدارة', pinned: true, mics: 10, theme: 'queen', img: 'welcome.png', host: { id: 'host_1001', name: 'الملكة حكاوي', av: '👸' } },
     { id: 1002, title: 'سهرة الصعيد والجدعان', mics: 15, theme: 'gold', img: '', host: { id: 'host_1002', name: 'أبو الفوارس', av: '🦁' } },
@@ -92,7 +123,7 @@
     if (window.currentUser && window.currentUser.name) {
       return window.currentUser;
     }
-    window.currentUser = { id: '809764', name: 'وليد', av: '👑', coins: 5000 };
+    window.currentUser = { id: '809764', name: 'وليد', av: '👑', coins: 0 };
     return window.currentUser;
   }
 
@@ -118,35 +149,168 @@
     return arr;
   }
 
+  function buildMicsArray(count, existingList) {
+    var total = Number(count) || 10;
+    var old = Array.isArray(existingList) ? existingList : [];
+    return Array.from({ length: total }, function (_, i) {
+      var prev = old[i];
+      return {
+        idx: i + 1,
+        user: prev && prev.user ? prev.user : null
+      };
+    });
+  }
+
   function getUserOwnedRoom() {
     var u = getUser();
-    if (!roomsArr.length) loadRooms();
+    if (!roomsArr.length) loadRoomsLocal();
     return roomsArr.find(function (r) {
       return !isAdminRoom(r) && r.host && String(r.host.id) === String(u.id);
     }) || null;
   }
 
-  function loadRooms() {
+  function loadRoomsLocal() {
     try {
       var raw = localStorage.getItem(ROOMS_STORAGE_KEY);
       if (raw) {
         var parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length) {
           roomsArr = normalizeRoomsOrder(parsed);
-          saveRooms();
+          saveRoomsLocal();
           return;
         }
       }
     } catch (e) {}
     roomsArr = normalizeRoomsOrder(JSON.parse(JSON.stringify(DEFAULT_ROOMS)));
-    saveRooms();
+    saveRoomsLocal();
   }
 
-  function saveRooms() {
+  function saveRoomsLocal() {
     try {
       roomsArr = normalizeRoomsOrder(roomsArr);
       localStorage.setItem(ROOMS_STORAGE_KEY, JSON.stringify(roomsArr));
     } catch (e) {}
+  }
+
+  function syncRoomToFirestore(room) {
+    var firestore = initFirestore();
+    if (!firestore || !room || !room.id) return;
+    var docData = {
+      id: Number(room.id),
+      title: room.title || 'غرفة صوتية',
+      pinned: !!isAdminRoom(room),
+      mics: Number(room.mics || 10),
+      theme: room.theme || 'queen',
+      img: room.img || '',
+      host: room.host || { id: 'host', name: 'مضيف', av: '👑' },
+      micSlots: Array.isArray(room.micSlots) ? room.micSlots : buildMicsArray(room.mics || 10, []),
+      updatedAt: Date.now()
+    };
+    firestore.collection('rooms').doc(String(room.id)).set(docData, { merge: true }).catch(function (err) {
+      console.error('Firestore room sync error:', err);
+    });
+  }
+
+  function subscribeToFirestoreRooms() {
+    var firestore = initFirestore();
+    if (!firestore || roomsUnsubscribe) return;
+
+    roomsUnsubscribe = firestore.collection('rooms').onSnapshot(function (snapshot) {
+      if (snapshot.empty) {
+        var seedList = normalizeRoomsOrder(JSON.parse(JSON.stringify(DEFAULT_ROOMS)));
+        seedList.forEach(function (r) {
+          r.micSlots = buildMicsArray(r.mics || 10, []);
+          syncRoomToFirestore(r);
+        });
+        roomsArr = seedList;
+        saveRoomsLocal();
+        window.renderRoomsGrid();
+        return;
+      }
+
+      var fetched = [];
+      snapshot.forEach(function (doc) {
+        var data = doc.data();
+        if (data && data.id) {
+          fetched.push(data);
+        }
+      });
+
+      fetched.sort(function (a, b) {
+        return Number(b.updatedAt || 0) - Number(a.updatedAt || 0);
+      });
+
+      roomsArr = normalizeRoomsOrder(fetched);
+      saveRoomsLocal();
+      window.renderRoomsGrid();
+    }, function (err) {
+      console.error('Firestore rooms listener error:', err);
+    });
+  }
+
+  function subscribeToActiveRoom(roomId) {
+    if (activeRoomUnsubscribe) {
+      activeRoomUnsubscribe();
+      activeRoomUnsubscribe = null;
+    }
+    if (messagesUnsubscribe) {
+      messagesUnsubscribe();
+      messagesUnsubscribe = null;
+    }
+    renderedMessageIds = {};
+
+    var firestore = initFirestore();
+    if (!firestore || !roomId) return;
+
+    activeRoomUnsubscribe = firestore.collection('rooms').doc(String(roomId)).onSnapshot(function (doc) {
+      if (!doc.exists || !activeRoom || Number(activeRoom.id) !== Number(roomId)) return;
+      var data = doc.data();
+      activeRoom.title = data.title || activeRoom.title;
+      activeRoom.mics = Number(data.mics || activeRoom.mics || 10);
+      activeRoom.theme = data.theme || activeRoom.theme || 'queen';
+      activeRoom.img = data.img !== undefined ? data.img : activeRoom.img;
+      activeRoom.host = data.host || activeRoom.host;
+
+      var head = document.getElementById('r-head');
+      var sub = document.getElementById('r-sub');
+      if (head) head.innerText = activeRoom.title;
+      if (sub) sub.innerText = 'ID: ' + activeRoom.id + ' • ' + activeRoom.mics + ' مايك';
+
+      applyRoomTheme(activeRoom);
+
+      if (Array.isArray(data.micSlots) && data.micSlots.length === activeRoom.mics) {
+        roomMics = data.micSlots;
+      } else {
+        roomMics = buildMicsArray(activeRoom.mics, roomMics);
+      }
+      window.renderMics();
+    });
+
+    messagesUnsubscribe = firestore.collection('rooms').doc(String(roomId))
+      .collection('messages')
+      .orderBy('createdAt', 'asc')
+      .limitToLast(30)
+      .onSnapshot(function (snapshot) {
+        var list = document.getElementById('chat-list');
+        if (!list) return;
+
+        snapshot.docChanges().forEach(function (change) {
+          if (change.type !== 'added') return;
+          var msgId = change.doc.id;
+          if (renderedMessageIds[msgId]) return;
+          renderedMessageIds[msgId] = true;
+
+          var m = change.doc.data() || {};
+          if (m.type === 'gift') {
+            list.innerHTML += `<div class="text-[11px] bg-[#2D0E54]/85 border border-[#FFD700]/40 text-[#FFD700] rounded-xl px-2.5 py-1">🎁 ${esc(m.text)}</div>`;
+          } else if (m.type === 'report') {
+            list.innerHTML += `<div class="text-[11px] bg-red-950/60 border border-red-400/30 text-red-200 rounded-xl px-2.5 py-1">🚩 ${esc(m.text)}</div>`;
+          } else {
+            list.innerHTML += `<div class="text-[11px] bg-black/35 rounded-xl px-2.5 py-1"><span class="font-black text-[#FFD700]">${esc(m.senderName || 'عضو')}:</span> <span class="text-white">${esc(m.text)}</span></div>`;
+          }
+          list.scrollTop = list.scrollHeight;
+        });
+      });
   }
 
   function saveReportEntry(entry) {
@@ -157,6 +321,13 @@
       list.unshift(entry);
       localStorage.setItem(REPORTS_STORAGE_KEY, JSON.stringify(list.slice(0, 50)));
     } catch (e) {}
+
+    var firestore = initFirestore();
+    if (firestore) {
+      firestore.collection('reports').doc(entry.id).set(entry).catch(function (err) {
+        console.error('Firestore report save error:', err);
+      });
+    }
   }
 
   function ensureMarqueeStyles() {
@@ -263,12 +434,11 @@
       return;
     }
     if (action === 'coins') {
-      var coinBtn = document.querySelector('[onclick*="openTopup"], [onclick*="topup"], [onclick*="coin"]');
-      if (coinBtn) {
-        coinBtn.click();
-        return;
+      if (typeof window.openGooglePlayTopup === 'function') {
+        window.openGooglePlayTopup();
+      } else {
+        alert('الشحن متاح من Google Play فقط 🔒');
       }
-      alert('اضغط على زر (+) بجانب رصيد الكوينز في الأعلى لشحن الكوينز 🪙');
       return;
     }
     var grid = document.getElementById('rooms-grid');
@@ -497,7 +667,7 @@
 
   window.renderRoomsGrid = function () {
     try {
-      if (!roomsArr.length) loadRooms();
+      if (!roomsArr.length) loadRoomsLocal();
       roomsArr = normalizeRoomsOrder(roomsArr);
       var grid = ensureRoomsSection();
       if (!grid) return;
@@ -570,11 +740,14 @@
       mics: mics,
       theme: 'queen',
       img: '',
-      host: { id: u.id, name: u.name, av: u.av || '👑' }
+      host: { id: u.id, name: u.name, av: u.av || '👑' },
+      micSlots: buildMicsArray(mics, [])
     };
 
     roomsArr.splice(1, 0, nr);
-    saveRooms();
+    saveRoomsLocal();
+    syncRoomToFirestore(nr);
+
     if (inp) inp.value = '';
     window.closeCreateRoom();
     window.renderRoomsGrid();
@@ -583,7 +756,7 @@
 
   window.enterRoom = function (roomId) {
     ensureRoomModals();
-    var r = roomsArr.find(function (x) { return x.id === roomId; });
+    var r = roomsArr.find(function (x) { return Number(x.id) === Number(roomId); });
     if (!r) return;
 
     activeRoom = r;
@@ -591,7 +764,7 @@
     window.closeMicUserSheet();
     window.closeReportModal();
 
-    roomMics = Array.from({ length: r.mics || 10 }, function (_, i) { return { idx: i + 1, user: null }; });
+    roomMics = buildMicsArray(r.mics || 10, r.micSlots);
     giftTarget = { type: 'host', idx: 0, label: '👑 ' + ((r.host && r.host.name) || 'المضيف') };
 
     var head = document.getElementById('r-head');
@@ -606,12 +779,38 @@
 
     applyRoomTheme(r);
     window.renderMics();
+    subscribeToActiveRoom(r.id);
 
     var screen = document.getElementById('room-screen');
     if (screen) screen.classList.remove('hidden');
   };
 
   window.leaveRoom = function () {
+    if (activeRoom && Array.isArray(roomMics)) {
+      var u = getUser();
+      var changed = false;
+      roomMics.forEach(function (s) {
+        if (s && s.user && String(s.user.id) === String(u.id)) {
+          s.user = null;
+          changed = true;
+        }
+      });
+      if (changed) {
+        activeRoom.micSlots = roomMics;
+        saveRoomsLocal();
+        syncRoomToFirestore(activeRoom);
+      }
+    }
+
+    if (activeRoomUnsubscribe) {
+      activeRoomUnsubscribe();
+      activeRoomUnsubscribe = null;
+    }
+    if (messagesUnsubscribe) {
+      messagesUnsubscribe();
+      messagesUnsubscribe = null;
+    }
+
     activeRoom = null;
     inspectedMicIdx = null;
     window.closeMicUserSheet();
@@ -642,7 +841,7 @@
       grid.innerHTML = roomMics.map(function (s, idx) {
         var occupied = !!s.user;
         var isMe = occupied && String(s.user.id) === String(u.id);
-        var activePulse = occupied && !micMuted ? 'mic-live-pulse' : '';
+        var activePulse = occupied && !(isMe && micMuted) ? 'mic-live-pulse' : '';
         return `
           <div class="flex flex-col items-center">
             <div id="slot-${idx}" onclick="onMicClick(${idx})" class="w-10 h-10 rounded-full ${occupied ? 'bg-[#361163] border border-[#FFD700]' : 'bg-[#1D0838]/90 border border-purple-400/30'} ${activePulse} flex items-center justify-center text-base cursor-pointer active:scale-95 transition">
@@ -658,13 +857,17 @@
   window.onMicClick = function (idx) {
     var u = getUser();
     var s = roomMics[idx];
-    if (!s) return;
+    if (!s || !activeRoom) return;
 
     if (!s.user) {
       roomMics.forEach(function (item) {
         if (item.user && String(item.user.id) === String(u.id)) item.user = null;
       });
       s.user = { id: u.id, name: u.name, av: u.av || '👑' };
+      activeRoom.micSlots = roomMics;
+      saveRoomsLocal();
+      syncRoomToFirestore(activeRoom);
+
       inspectedMicIdx = null;
       window.closeMicUserSheet();
       window.selectGiftTarget('mic', idx, '🎙️ مايك ' + s.idx);
@@ -674,6 +877,10 @@
 
     if (String(s.user.id) === String(u.id)) {
       s.user = null;
+      activeRoom.micSlots = roomMics;
+      saveRoomsLocal();
+      syncRoomToFirestore(activeRoom);
+
       inspectedMicIdx = null;
       window.closeMicUserSheet();
       window.renderMics();
@@ -781,14 +988,11 @@
 
     saveReportEntry(entry);
 
-    var chatList = document.getElementById('chat-list');
-    if (chatList) {
-      var label = reportContext.kind === 'room'
-        ? 'تم إرسال بلاغ عن الغرفة: ' + reportContext.targetName
-        : 'تم إرسال بلاغ عن المستخدم: ' + reportContext.targetName;
-      chatList.innerHTML += `<div class="text-[11px] bg-red-950/60 border border-red-400/30 text-red-200 rounded-xl px-2.5 py-1">🚩 ${esc(label)} (${esc(reason)})</div>`;
-      chatList.scrollTop = chatList.scrollHeight;
-    }
+    var label = reportContext.kind === 'room'
+      ? 'تم إرسال بلاغ عن الغرفة: ' + reportContext.targetName + ' (' + reason + ')'
+      : 'تم إرسال بلاغ عن المستخدم: ' + reportContext.targetName + ' (' + reason + ')';
+
+    pushRoomMessage('report', u.name, label);
 
     window.closeReportModal();
     alert('تم استلام بلاغك وحفظه بنجاح ✅');
@@ -806,16 +1010,41 @@
     window.renderMics();
   };
 
+  function pushRoomMessage(type, senderName, text) {
+    if (!activeRoom) return;
+    var firestore = initFirestore();
+    if (firestore) {
+      firestore.collection('rooms').doc(String(activeRoom.id))
+        .collection('messages')
+        .add({
+          type: type || 'chat',
+          senderName: senderName || 'عضو',
+          text: text,
+          createdAt: Date.now()
+        })
+        .catch(function (err) {
+          console.error('Firestore message send error:', err);
+        });
+      return;
+    }
+
+    var list = document.getElementById('chat-list');
+    if (!list) return;
+    list.innerHTML += `<div class="text-[11px] bg-black/35 rounded-xl px-2.5 py-1"><span class="font-black text-[#FFD700]">${esc(senderName)}:</span> <span class="text-white">${esc(text)}</span></div>`;
+    list.scrollTop = list.scrollHeight;
+  }
+
   window.sendRoomChat = function (e) {
     e.preventDefault();
     var inp = document.getElementById('chat-inp');
-    var list = document.getElementById('chat-list');
-    if (!inp || !list) return;
+    if (!inp) return;
     var txt = inp.value.trim();
     if (!txt) return;
     var u = getUser();
-    list.innerHTML += `<div class="text-[11px] bg-black/35 rounded-xl px-2.5 py-1"><span class="font-black text-[#FFD700]">${esc(u.name)}:</span> <span class="text-white">${esc(txt)}</span></div>`;
-    list.scrollTop = list.scrollHeight;
+    pushRoomMessage('chat', u.name, txt);
+    if (typeof window.recordUserComment === 'function') {
+      window.recordUserComment(1);
+    }
     inp.value = '';
   };
 
@@ -866,7 +1095,8 @@
     if (!val) return;
     activeRoom.title = val;
     if (head) head.innerText = val;
-    saveRooms();
+    saveRoomsLocal();
+    syncRoomToFirestore(activeRoom);
     window.renderRoomsGrid();
     window.closeRoomSet();
   };
@@ -876,9 +1106,11 @@
     activeRoom.mics = num;
     var oldUsers = roomMics.map(function (s) { return s.user; }).filter(Boolean);
     roomMics = Array.from({ length: num }, function (_, i) { return { idx: i + 1, user: oldUsers[i] || null }; });
+    activeRoom.micSlots = roomMics;
     var sub = document.getElementById('r-sub');
     if (sub) sub.innerText = 'ID: ' + activeRoom.id + ' • ' + activeRoom.mics + ' مايك';
-    saveRooms();
+    saveRoomsLocal();
+    syncRoomToFirestore(activeRoom);
     window.renderMics();
     window.renderRoomsGrid();
     window.openRoomSet();
@@ -888,7 +1120,8 @@
     if (!activeRoom) return;
     activeRoom.theme = themeId;
     applyRoomTheme(activeRoom);
-    saveRooms();
+    saveRoomsLocal();
+    syncRoomToFirestore(activeRoom);
     window.openRoomSet();
   };
 
@@ -1008,13 +1241,17 @@
     var g = ROOM_GIFTS[selectedGiftIdx] || ROOM_GIFTS[0];
     var u = getUser();
     if (Number(u.coins || 0) < g.price) {
-      return alert('رصيد الكوينز غير كافٍ، اضغط على + في الأعلى لشحن الكوينز');
+      return alert('رصيد الكوينز غير كافٍ، اشحن رصيدك من Google Play أولاً 🔒');
     }
 
     u.coins = Number(u.coins) - g.price;
     if (typeof window.saveUserState === 'function') window.saveUserState();
     if (typeof window.syncUserUI === 'function') window.syncUserUI();
     updateGiftCoinsUI();
+
+    if (typeof window.recordUserGift === 'function') {
+      window.recordUserGift(1);
+    }
 
     var targetSlot = getGiftTargetEl();
     if (targetSlot) {
@@ -1037,11 +1274,14 @@
       triggerBigGiftMarquee('👑 هدية ملكية كبرى: ' + summaryText + ' ✨');
     }
 
+    pushRoomMessage('gift', u.name, summaryText);
     launchGiftFlight(g);
   };
 
   window.initRooms = function () {
-    loadRooms();
+    initFirestore();
+    loadRoomsLocal();
+    subscribeToFirestoreRooms();
     ensureRoomModals();
     attachObserver();
     startAdBannerRotation();
