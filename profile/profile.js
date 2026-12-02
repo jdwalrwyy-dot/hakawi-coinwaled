@@ -3,6 +3,7 @@
   var BLOCKED_KEY = 'hikawi_queen_blocked_v1';
   var REPORTS_KEY = 'hikawi_queen_reports_v1';
   var STATS_KEY = 'hikawi_queen_user_stats_v1';
+  var PURCHASE_LOG_KEY = 'hikawi_queen_gp_purchases_v1';
 
   var FIREBASE_CONFIG = {
     apiKey: "AIzaSyD-gSaq6GTuHeVUO-ZVLT3q8O-zPMouRtU",
@@ -13,6 +14,13 @@
     appId: "1:687999441241:web:9d3f1ff22720a91a63d448",
     measurementId: "G-W1F3F7T39J"
   };
+
+  var PLAY_COIN_PACKS = [
+    { sku: 'coins_500', coins: 500, label: '500 كوينز' },
+    { sku: 'coins_1200', coins: 1200, label: '1,200 كوينز' },
+    { sku: 'coins_3000', coins: 3000, label: '3,000 كوينز' },
+    { sku: 'coins_7500', coins: 7500, label: '7,500 كوينز' }
+  ];
 
   var SAMPLE_USERS = [
     { id: 'host_1001', name: 'الملكة حكاوي', av: '👸', photo: '', bio: 'إدارة حكاوي كوين الرسمية 👑', commentsCount: 142, giftsCount: 380 },
@@ -35,6 +43,7 @@
   var pendingReportUser = null;
   var blockedUsers = [];
   var userStats = { commentsCount: 0, giftsCount: 0 };
+  var processedPurchaseTokens = {};
 
   function initFirestore() {
     if (db) return db;
@@ -67,6 +76,9 @@
       if (typeof window.currentUser.giftsCount !== 'number') {
         window.currentUser.giftsCount = userStats.giftsCount || 0;
       }
+      if (typeof window.currentUser.coins !== 'number') {
+        window.currentUser.coins = 0;
+      }
       return window.currentUser;
     }
     window.currentUser = {
@@ -74,7 +86,7 @@
       name: 'وليد',
       av: '👑',
       photo: '',
-      coins: 5000,
+      coins: 0,
       bio: 'ملك حكاوي كوين 👑',
       commentsCount: userStats.commentsCount || 0,
       giftsCount: userStats.giftsCount || 0
@@ -104,6 +116,14 @@
       }
     } catch (e) {}
 
+    try {
+      var rawP = localStorage.getItem(PURCHASE_LOG_KEY);
+      if (rawP) {
+        var pp = JSON.parse(rawP);
+        if (pp && typeof pp === 'object') processedPurchaseTokens = pp;
+      }
+    } catch (e) {}
+
     var u = getUser();
     u.commentsCount = Math.max(Number(u.commentsCount || 0), userStats.commentsCount);
     u.giftsCount = Math.max(Number(u.giftsCount || 0), userStats.giftsCount);
@@ -115,6 +135,7 @@
     try {
       localStorage.setItem(BLOCKED_KEY, JSON.stringify(blockedUsers));
       localStorage.setItem(STATS_KEY, JSON.stringify(userStats));
+      localStorage.setItem(PURCHASE_LOG_KEY, JSON.stringify(processedPurchaseTokens));
     } catch (e) {}
     if (typeof window.saveUserState === 'function') {
       window.saveUserState();
@@ -154,7 +175,7 @@
       if (d.av) u.av = d.av;
       if (d.photo !== undefined) u.photo = d.photo;
       if (d.bio !== undefined) u.bio = d.bio;
-      if (typeof d.coins === 'number') u.coins = d.coins;
+      if (typeof d.coins === 'number') u.coins = Number(d.coins);
       u.commentsCount = Math.max(Number(u.commentsCount || 0), Number(d.commentsCount || 0));
       u.giftsCount = Math.max(Number(u.giftsCount || 0), Number(d.giftsCount || 0));
       userStats.commentsCount = u.commentsCount;
@@ -171,6 +192,124 @@
     });
   }
 
+  async function verifyAndApplyGooglePlayPurchase(pack) {
+    var token = '';
+    var verifiedByPlay = false;
+
+    if (typeof window.getDigitalGoodsService === 'function') {
+      try {
+        var service = await window.getDigitalGoodsService('https://play.google.com/billing');
+        if (service && typeof service.getDetails === 'function' && typeof service.listPurchases === 'function') {
+          await service.getDetails([pack.sku]);
+          var purchases = await service.listPurchases();
+          var matched = (purchases || []).find(function (p) {
+            return p && p.itemId === pack.sku && p.purchaseToken;
+          });
+          if (matched && matched.purchaseToken) {
+            token = String(matched.purchaseToken);
+            verifiedByPlay = true;
+          }
+        }
+      } catch (e) {
+        verifiedByPlay = false;
+      }
+    }
+
+    if (!verifiedByPlay && window.AndroidBilling && typeof window.AndroidBilling.purchaseSku === 'function') {
+      try {
+        var res = await window.AndroidBilling.purchaseSku(pack.sku);
+        if (res && res.verified === true && res.purchaseToken) {
+          token = String(res.purchaseToken);
+          verifiedByPlay = true;
+        }
+      } catch (e) {
+        verifiedByPlay = false;
+      }
+    }
+
+    if (!verifiedByPlay || !token) {
+      return { ok: false, reason: 'الشحن متاح من Google Play فقط ولا يتم تفعيل أي رصيد بدون إتمام الشراء وتأكيده من Google Play.' };
+    }
+
+    if (processedPurchaseTokens[token]) {
+      return { ok: false, reason: 'تمت إضافة رصيد هذا الشراء مسبقاً ولا يمكن تكراره.' };
+    }
+
+    var u = getUser();
+    var firestore = initFirestore();
+    var userRef = firestore ? firestore.collection('users').doc(String(u.id)) : null;
+    var receiptRef = firestore ? firestore.collection('play_purchases').doc(token) : null;
+
+    if (firestore && userRef && receiptRef) {
+      await firestore.runTransaction(function (tx) {
+        return tx.get(receiptRef).then(function (rDoc) {
+          if (rDoc.exists) {
+            throw new Error('DUPLICATE_PURCHASE');
+          }
+          return tx.get(userRef).then(function (uDoc) {
+            var currentCoins = uDoc.exists ? Number((uDoc.data() || {}).coins || 0) : Number(u.coins || 0);
+            var nextCoins = currentCoins + Number(pack.coins || 0);
+            tx.set(receiptRef, {
+              purchaseToken: token,
+              sku: pack.sku,
+              coinsAdded: Number(pack.coins || 0),
+              userId: String(u.id),
+              verifiedAt: Date.now()
+            });
+            tx.set(userRef, {
+              id: String(u.id),
+              coins: nextCoins,
+              updatedAt: Date.now()
+            }, { merge: true });
+            u.coins = nextCoins;
+          });
+        });
+      });
+    } else {
+      u.coins = Number(u.coins || 0) + Number(pack.coins || 0);
+    }
+
+    processedPurchaseTokens[token] = {
+      sku: pack.sku,
+      coins: Number(pack.coins || 0),
+      appliedAt: Date.now()
+    };
+    saveProfileLocal();
+    if (typeof window.syncUserUI === 'function') window.syncUserUI();
+
+    return { ok: true, coinsAdded: pack.coins };
+  }
+
+  window.addCoins = function () {
+    window.openGooglePlayTopup();
+  };
+
+  window.openGooglePlayTopup = function () {
+    ensureProfileModals();
+    var m = document.getElementById('gp-topup-modal');
+    if (m) m.classList.remove('hidden');
+  };
+
+  window.closeGooglePlayTopup = function () {
+    var m = document.getElementById('gp-topup-modal');
+    if (m) m.classList.add('hidden');
+  };
+
+  window.buyCoinPackFromPlay = async function (sku) {
+    var pack = PLAY_COIN_PACKS.find(function (p) { return p.sku === sku; });
+    if (!pack) return;
+
+    var result = await verifyAndApplyGooglePlayPurchase(pack);
+    if (!result.ok) {
+      alert('🔒 ' + result.reason);
+      return;
+    }
+
+    window.closeGooglePlayTopup();
+    window.initProfile();
+    alert('تم تفعيل ' + Number(result.coinsAdded).toLocaleString() + ' كوينز من Google Play بنجاح ✅');
+  };
+
   function renderAvatarCircleHTML(userObj, sizeClass, textSizeClass) {
     var sz = sizeClass || 'w-16 h-16';
     var tx = textSizeClass || 'text-3xl';
@@ -186,6 +325,34 @@
       box = document.createElement('div');
       box.id = 'modals-container';
       document.body.appendChild(box);
+    }
+
+    if (!document.getElementById('gp-topup-modal')) {
+      var tm = document.createElement('div');
+      tm.id = 'gp-topup-modal';
+      tm.className = 'hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4';
+      tm.innerHTML = `
+        <div class="royal-card w-full max-w-sm rounded-3xl p-4 space-y-3 border border-[#FFD700]/60">
+          <div class="flex items-center justify-between border-b border-purple-500/25 pb-2">
+            <h3 class="text-sm font-black text-[#FFD700]">🛒 شحن الكوينز عبر Google Play</h3>
+            <button type="button" onclick="closeGooglePlayTopup()" class="w-7 h-7 rounded-full bg-white/10 text-xs font-bold">✕</button>
+          </div>
+          <p class="text-[10px] text-purple-200 leading-5">
+            🔒 الشحن مقيّد على <strong class="text-[#FFD700]">Google Play</strong> فقط، ولا يتم إضافة أي رصيد إلا بعد إتمام الشراء وتفعيله رسمياً من Google Play.
+          </p>
+          <div class="space-y-2">
+            ${PLAY_COIN_PACKS.map(function (p) {
+              return `
+                <button type="button" onclick="buyCoinPackFromPlay('${esc(p.sku)}')" class="w-full p-2.5 rounded-2xl bg-[#190633] border border-[#FFD700]/35 flex items-center justify-between active:scale-[0.99]">
+                  <span class="text-xs font-black text-[#FFD700]">🪙 ${esc(p.label)}</span>
+                  <span class="px-2.5 py-1 rounded-xl gold-gradient text-[#1A0833] text-[10px] font-black">Google Play</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+      box.appendChild(tm);
     }
 
     if (!document.getElementById('other-user-modal')) {
@@ -497,18 +664,19 @@
             <h3 class="text-base font-black text-white">${esc(u.name)}</h3>
             <p class="text-[11px] text-[#FFD700] font-bold">ID: ${esc(u.id || '809764')}</p>
             <p class="text-[11px] text-purple-200/80">${esc(u.bio || 'أهلاً بك في حكاوي كوين ✨')}</p>
-            <div class="text-xs font-black text-[#FFD700] pt-1">🪙 ${Number(u.coins || 0).toLocaleString()} كوينز</div>
+            <div class="flex items-center justify-center gap-2 pt-1">
+              <span class="text-xs font-black text-[#FFD700]">🪙 ${Number(u.coins || 0).toLocaleString()} كوينز</span>
+              <button type="button" onclick="openGooglePlayTopup()" class="px-2.5 py-1 rounded-xl gold-gradient text-[#1A0833] text-[10px] font-black">شحن Google Play</button>
+            </div>
 
             <div class="grid grid-cols-2 gap-2 pt-2">
               <div class="bg-black/30 border border-[#FFD700]/25 rounded-2xl p-2.5">
                 <div class="text-sm font-black text-[#FFD700]">${Number(u.commentsCount || 0).toLocaleString()}</div>
                 <div class="text-[10px] text-purple-200">💬 عدد الكومنتات</div>
-                <button type="button" onclick="recordUserComment(1)" class="mt-1 px-2 py-0.5 rounded-lg bg-white/10 text-[9px] text-[#FFD700] font-bold">+1 كومنت</button>
               </div>
               <div class="bg-black/30 border border-[#FFD700]/25 rounded-2xl p-2.5">
                 <div class="text-sm font-black text-[#FFD700]">${Number(u.giftsCount || 0).toLocaleString()}</div>
                 <div class="text-[10px] text-purple-200">🎁 عدد الهدايا</div>
-                <button type="button" onclick="recordUserGift(1)" class="mt-1 px-2 py-0.5 rounded-lg bg-white/10 text-[9px] text-[#FFD700] font-bold">+1 هدية</button>
               </div>
             </div>
           </div>
