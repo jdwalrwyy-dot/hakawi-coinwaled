@@ -34,7 +34,7 @@
           </div>
         </div>
         <button type="button" onclick="addCoins()" class="bg-[#260B47] border border-[#FFD700]/40 px-2.5 py-1 rounded-full text-xs font-black text-[#FFD700]">
-          🪙 <span id="u-coins">5,000</span> +
+          🪙 <span id="u-coins">0</span> +
         </button>
       </header>
 
@@ -81,10 +81,13 @@
           var saved = localStorage.getItem(USER_KEY);
           if (saved) {
             var parsed = JSON.parse(saved);
-            if (parsed && parsed.name) return parsed;
+            if (parsed && parsed.name) {
+              if (typeof parsed.coins !== 'number') parsed.coins = 0;
+              return parsed;
+            }
           }
         } catch (e) {}
-        return { id: '809764', name: 'وليد', av: '👑', coins: 5000 };
+        return { id: '809764', name: 'وليد', av: '👑', coins: 0 };
       }
 
       window.currentUser = loadUser();
@@ -103,9 +106,11 @@
       };
 
       window.addCoins = function () {
-        window.currentUser.coins = Number(window.currentUser.coins || 0) + 1000;
-        window.saveUserState();
-        window.syncUserUI();
+        if (typeof window.openGooglePlayTopup === 'function') {
+          window.openGooglePlayTopup();
+        } else {
+          alert('الشحن متاح من Google Play فقط 🔒');
+        }
       };
 
       var SECTION_INITS = {
