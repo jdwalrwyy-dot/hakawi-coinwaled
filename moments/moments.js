@@ -691,3 +691,4 @@ if (document.readyState === 'loading') {
 } else {
   initMoments();
 }
+(function(){var s=document.createElement('script');s.src='moments/stories-24h.js';document.body.appendChild(s);})();
