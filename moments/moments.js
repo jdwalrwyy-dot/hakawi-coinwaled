@@ -76,7 +76,7 @@ function getActiveMomentUser() {
   if (typeof currentUser !== 'undefined' && currentUser && currentUser.name) {
     return currentUser;
   }
-  return { id: '809764', name: 'وليد', av: '👑', coins: 5000 };
+  return { id: '809764', name: 'وليد', av: '👑', coins: 0 };
 }
 
 function loadMomentsState() {
@@ -420,13 +420,21 @@ function sendMomentGift(momentId, giftId) {
 
   const u = getActiveMomentUser();
   if (Number(u.coins || 0) < gift.price) {
-    alert('رصيد الكوينز غير كافٍ، اضغط على + في الأعلى لشحن الكوينز');
+    if (typeof window.openGooglePlayTopup === 'function') {
+      window.openGooglePlayTopup();
+      return;
+    }
+    alert('رصيد الكوينز غير كافٍ، الشحن متاح من Google Play فقط 🔒');
     return;
   }
 
   u.coins = Number(u.coins) - gift.price;
   if (typeof saveUserState === 'function') saveUserState();
   if (typeof syncUserUI === 'function') syncUserUI();
+
+  if (typeof window.recordUserGift === 'function') {
+    window.recordUserGift(1);
+  }
 
   if (!Array.isArray(item.giftsLog)) item.giftsLog = [];
   if (!Array.isArray(item.ownerAlerts)) item.ownerAlerts = [];
@@ -662,6 +670,9 @@ function addMomentComment(event, id) {
     text: txt,
     time: 'الآن'
   });
+  if (typeof window.recordUserComment === 'function') {
+    window.recordUserComment(1);
+  }
   openCommentsMap[id] = true;
   saveMomentsState();
   renderMomentsTab();
