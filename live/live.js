@@ -2,6 +2,8 @@
   var LIVE_STORAGE_KEY = 'hikawi_queen_live_v4';
   var LIVE_REPORTS_KEY = 'hikawi_queen_live_reports_v1';
   var BIG_GIFT_THRESHOLD = 250;
+  var DAILY_SUBDOMAIN = 'hikawi-queen';
+  var DAILY_SDK_URL = 'https://unpkg.com/@daily-co/daily-js';
 
   var LIVE_GIFTS = [
     { id: 'rose', name: 'وردة', price: 20, icon: '🌹' },
@@ -71,6 +73,13 @@
   var marqueeTimer = null;
   var observerReady = false;
   var chosenCreateTheme = 'royal';
+
+  // حالة اتصال Daily الحقيقي
+  var dailyCall = null;
+  var dailyConnected = false;
+  var dailyJoining = false;
+  var dailyStatusText = '';
+  var remoteMediaTracks = {}; // key: sessionId -> { audioEl, videoEl, name }
 
   function esc(s) {
     return String(s || '')
@@ -152,6 +161,237 @@
     document.head.appendChild(st);
   }
 
+  function loadDailySdk() {
+    return new Promise(function (resolve, reject) {
+      if (window.DailyIframe) {
+        resolve(window.DailyIframe);
+        return;
+      }
+      var existing = document.getElementById('daily-js-sdk');
+      if (existing) {
+        existing.addEventListener('load', function () {
+          window.DailyIframe ? resolve(window.DailyIframe) : reject(new Error('DailyIframe unavailable'));
+        });
+        existing.addEventListener('error', function () {
+          reject(new Error('Failed to load Daily SDK'));
+        });
+        return;
+      }
+      var sc = document.createElement('script');
+      sc.id = 'daily-js-sdk';
+      sc.src = DAILY_SDK_URL;
+      sc.async = true;
+      sc.onload = function () {
+        window.DailyIframe ? resolve(window.DailyIframe) : reject(new Error('DailyIframe unavailable'));
+      };
+      sc.onerror = function () {
+        reject(new Error('Failed to load Daily SDK'));
+      };
+      document.head.appendChild(sc);
+    });
+  }
+
+  function clearRemoteTracks() {
+    Object.keys(remoteMediaTracks).forEach(function (k) {
+      var entry = remoteMediaTracks[k];
+      if (entry && entry.audioEl && entry.audioEl.parentNode) {
+        entry.audioEl.parentNode.removeChild(entry.audioEl);
+      }
+      if (entry && entry.videoEl && entry.videoEl.parentNode) {
+        entry.videoEl.parentNode.removeChild(entry.videoEl);
+      }
+    });
+    remoteMediaTracks = {};
+  }
+
+  function attachTrackToStage(participant, trackEvent) {
+    if (!participant || participant.local || !trackEvent || !trackEvent.track) return;
+    var id = participant.session_id || 'peer';
+    if (!remoteMediaTracks[id]) {
+      remoteMediaTracks[id] = { audioEl: null, videoEl: null, name: participant.user_name || 'ضيف' };
+    }
+    var entry = remoteMediaTracks[id];
+    var track = trackEvent.track;
+
+    if (track.kind === 'audio') {
+      if (!entry.audioEl) {
+        entry.audioEl = document.createElement('audio');
+        entry.audioEl.autoplay = true;
+        entry.audioEl.playsInline = true;
+        document.body.appendChild(entry.audioEl);
+      }
+      entry.audioEl.srcObject = new MediaStream([track]);
+      entry.audioEl.play().catch(function () {});
+    } else if (track.kind === 'video') {
+      var remoteBox = document.getElementById('lv-remote-videos');
+      if (!remoteBox) return;
+      if (!entry.videoEl) {
+        entry.videoEl = document.createElement('video');
+        entry.videoEl.autoplay = true;
+        entry.videoEl.playsInline = true;
+        entry.videoEl.className = 'w-28 h-36 rounded-2xl object-cover border-2 border-[#FFD700] shadow-lg bg-black';
+        remoteBox.appendChild(entry.videoEl);
+      }
+      entry.videoEl.srcObject = new MediaStream([track]);
+      entry.videoEl.play().catch(function () {});
+    }
+  }
+
+  function detachTrackFromStage(participant, trackEvent) {
+    if (!participant || !trackEvent || !trackEvent.track) return;
+    var id = participant.session_id || 'peer';
+    var entry = remoteMediaTracks[id];
+    if (!entry) return;
+
+    if (trackEvent.track.kind === 'audio' && entry.audioEl) {
+      entry.audioEl.srcObject = null;
+      if (entry.audioEl.parentNode) entry.audioEl.parentNode.removeChild(entry.audioEl);
+      entry.audioEl = null;
+    } else if (trackEvent.track.kind === 'video' && entry.videoEl) {
+      entry.videoEl.srcObject = null;
+      if (entry.videoEl.parentNode) entry.videoEl.parentNode.removeChild(entry.videoEl);
+      entry.videoEl = null;
+    }
+  }
+
+  function renderLocalCameraTrack(localTrack) {
+    var v = document.getElementById('lv-cam-video');
+    var scene = document.getElementById('lv-studio-scene');
+    if (localTrack) {
+      if (v) {
+        v.srcObject = new MediaStream([localTrack]);
+        v.classList.remove('hidden');
+        v.play().catch(function () {});
+      }
+      if (scene) scene.classList.add('hidden');
+      camActive = true;
+    } else {
+      if (v) {
+        v.srcObject = null;
+        v.classList.add('hidden');
+      }
+      if (scene && !camStream) scene.classList.remove('hidden');
+      if (!camStream) camActive = false;
+    }
+  }
+
+  async function joinDailyRoomForStream(streamItem) {
+    if (!streamItem || streamItem.mode === 'video') return;
+    if (dailyJoining) return;
+    dailyJoining = true;
+    dailyStatusText = 'جاري الاتصال بغرفة الصوت والصورة...';
+    updateDailyHintDom();
+
+    try {
+      var DailyIframe = await loadDailySdk();
+      if (dailyCall) {
+        try { await dailyCall.leave(); } catch (e) {}
+        try { await dailyCall.destroy(); } catch (e) {}
+        dailyCall = null;
+      }
+
+      var u = getUser();
+      var safeRoom = 'hikawi-' + String(streamItem.id || 'main').replace(/[^a-zA-Z0-9_-]/g, '');
+      var roomUrl = 'https://' + DAILY_SUBDOMAIN + '.daily.co/' + safeRoom;
+
+      dailyCall = DailyIframe.createCallObject({
+        audioSource: micOn,
+        videoSource: false
+      });
+
+      dailyCall.on('joined-meeting', function (ev) {
+        dailyConnected = true;
+        dailyJoining = false;
+        dailyStatusText = 'متصل صوتياً ومرئياً عبر Daily (' + DAILY_SUBDOMAIN + '.daily.co)';
+        if (ev && ev.participants && ev.participants.local) {
+          var loc = ev.participants.local;
+          if (loc.tracks && loc.tracks.video && loc.tracks.video.persistentTrack) {
+            renderLocalCameraTrack(loc.tracks.video.persistentTrack);
+          }
+        }
+        updateDailyHintDom();
+      });
+
+      dailyCall.on('track-started', function (ev) {
+        if (!ev) return;
+        if (ev.participant && ev.participant.local && ev.track && ev.track.kind === 'video') {
+          renderLocalCameraTrack(ev.track);
+        } else {
+          attachTrackToStage(ev.participant, ev);
+        }
+      });
+
+      dailyCall.on('track-stopped', function (ev) {
+        if (!ev) return;
+        if (ev.participant && ev.participant.local && ev.track && ev.track.kind === 'video') {
+          renderLocalCameraTrack(null);
+        } else {
+          detachTrackFromStage(ev.participant, ev);
+        }
+      });
+
+      dailyCall.on('participant-left', function (ev) {
+        if (!ev || !ev.participant) return;
+        var pid = ev.participant.session_id;
+        var entry = remoteMediaTracks[pid];
+        if (entry) {
+          if (entry.audioEl && entry.audioEl.parentNode) entry.audioEl.parentNode.removeChild(entry.audioEl);
+          if (entry.videoEl && entry.videoEl.parentNode) entry.videoEl.parentNode.removeChild(entry.videoEl);
+          delete remoteMediaTracks[pid];
+        }
+      });
+
+      dailyCall.on('left-meeting', function () {
+        dailyConnected = false;
+        dailyJoining = false;
+        clearRemoteTracks();
+        renderLocalCameraTrack(null);
+        dailyStatusText = 'تم إنهاء الاتصال الصوتي والمرئي';
+        updateDailyHintDom();
+      });
+
+      dailyCall.on('error', function (err) {
+        dailyJoining = false;
+        dailyConnected = false;
+        dailyStatusText = 'وضع الستوديو جاهز (تأكد من صلاحيات المايك/الكاميرا أو إعداد الغرفة في Daily)';
+        updateDailyHintDom();
+        console.warn('Daily call event error:', err);
+      });
+
+      await dailyCall.join({
+        url: roomUrl,
+        userName: (u.av ? u.av + ' ' : '') + (u.name || 'مستخدم')
+      });
+    } catch (err) {
+      dailyJoining = false;
+      dailyConnected = false;
+      dailyStatusText = 'وضع الستوديو المباشر نشط (تعذر فتح غرفة Daily حالياً)';
+      updateDailyHintDom();
+      console.warn('joinDailyRoomForStream error:', err);
+    }
+  }
+
+  function leaveDailyRoom() {
+    clearRemoteTracks();
+    dailyConnected = false;
+    dailyJoining = false;
+    dailyStatusText = '';
+    var instance = dailyCall;
+    dailyCall = null;
+    if (instance) {
+      instance.leave().catch(function () {}).finally(function () {
+        instance.destroy().catch(function () {});
+      });
+    }
+  }
+
+  function updateDailyHintDom() {
+    var hintEl = document.getElementById('lv-cam-hint');
+    if (hintEl && dailyStatusText) {
+      hintEl.innerText = dailyStatusText;
+    }
+  }
+
   function stopCam() {
     try {
       if (camStream && camStream.getTracks) {
@@ -160,6 +400,7 @@
     } catch (e) {}
     camStream = null;
     camActive = false;
+    leaveDailyRoom();
   }
 
   function attachObserver() {
@@ -194,6 +435,9 @@
         var current = streams.find(function (x) { return x.id === activeId; });
         if (current) {
           renderTikTokStage(sec, current);
+          if (current.mode !== 'video' && !dailyCall && !dailyJoining) {
+            joinDailyRoomForStream(current);
+          }
           return;
         }
         activeId = null;
@@ -405,14 +649,17 @@
                   ${esc(st.av || '👑')}
                 </div>
                 <span class="px-3 py-1 rounded-full bg-red-600/90 text-white text-[10px] font-black mb-2">
-                  ${isVideo ? '🎬 عرض فيديو' : '🔴 بث صوتي ومرئي مباشر'}
+                  ${isVideo ? '🎬 عرض فيديو' : (dailyConnected ? '🟢 متصل صوت وصورة (Daily)' : '🔴 بث صوتي ومرئي مباشر')}
                 </span>
                 <h3 class="text-base font-black text-white max-w-xs leading-6">${esc(st.title)}</h3>
-                <p id="lv-cam-hint" class="text-[11px] text-purple-200/85 mt-1.5"></p>
+                <p id="lv-cam-hint" class="text-[11px] text-purple-200/85 mt-1.5">${esc(dailyStatusText)}</p>
               </div>
             </div>
           `}
         </div>
+
+        <!-- كاميرات المشاركين الآخرين في الغرفة -->
+        <div id="lv-remote-videos" class="absolute top-16 left-3 z-20 flex flex-col gap-2 pointer-events-none"></div>
 
         <div id="lv-fx-layer" class="absolute inset-0 z-30 pointer-events-none overflow-hidden"></div>
 
@@ -430,7 +677,7 @@
               <div class="text-[9px] text-[#FFD700] flex items-center gap-1.5">
                 <span>❤️ ${Number(st.likes || 0).toLocaleString()}</span>
                 <span>•</span>
-                <span>${isVideo ? 'فيديو' : 'مباشر'}</span>
+                <span>${isVideo ? 'فيديو' : 'Daily'}</span>
               </div>
             </div>
           </div>
@@ -520,12 +767,41 @@
       var v = document.getElementById('lv-cam-video');
       if (v) v.srcObject = camStream;
     }
+
+    // إعادة إرفاق مسارات المشاركين لو أعيد رسم المرحلة
+    Object.keys(remoteMediaTracks).forEach(function (pid) {
+      var entry = remoteMediaTracks[pid];
+      if (entry && entry.videoEl && entry.videoEl.srcObject) {
+        var remoteBox = document.getElementById('lv-remote-videos');
+        if (remoteBox && !entry.videoEl.parentNode) {
+          remoteBox.appendChild(entry.videoEl);
+        }
+      }
+    });
   }
 
   window.toggleTikTokCam = async function () {
     var hintEl = document.getElementById('lv-cam-hint');
-    if (camActive) {
-      stopCam();
+    var nextCamState = !camActive;
+
+    if (dailyCall && dailyConnected) {
+      try {
+        await dailyCall.setLocalVideo(nextCamState);
+        camActive = nextCamState;
+        if (!nextCamState) renderLocalCameraTrack(null);
+        window.initLive();
+        return;
+      } catch (e) {}
+    }
+
+    if (!nextCamState) {
+      try {
+        if (camStream && camStream.getTracks) {
+          camStream.getTracks().forEach(function (t) { t.stop(); });
+        }
+      } catch (e) {}
+      camStream = null;
+      camActive = false;
       window.initLive();
       return;
     }
@@ -547,8 +823,13 @@
     }
   };
 
-  window.toggleTikTokMic = function () {
+  window.toggleTikTokMic = async function () {
     micOn = !micOn;
+    if (dailyCall) {
+      try {
+        await dailyCall.setLocalAudio(micOn);
+      } catch (e) {}
+    }
     window.initLive();
   };
 
@@ -702,4 +983,3 @@
   setTimeout(window.initLive, 250);
   setTimeout(window.initLive, 800);
 })();
-ص
