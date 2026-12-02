@@ -21,13 +21,6 @@
     { id: 'crimson', name: 'سجادة حمراء', cls: 'from-[#520825] via-[#260414] to-[#0C0207]' }
   ];
 
-  var REPORT_REASONS = [
-    'محتوى غير لائق أو مخالف',
-    'إزعاج أو سبام',
-    'احتيال أو انتحال شخصية',
-    'سبب آخر'
-  ];
-
   var DEFAULT_STREAMS = [
     {
       id: 'lv_101',
@@ -72,11 +65,12 @@
   var selectedGiftIdx = 0;
   var showGiftDrawer = false;
   var showCreatePanel = false;
-  var createTab = 'live'; // 'live' | 'video'
+  var createTab = 'live';
   var uploadedVideoDataUrl = '';
   var uploadedVideoName = '';
   var marqueeTimer = null;
   var observerReady = false;
+  var chosenCreateTheme = 'royal';
 
   function esc(s) {
     return String(s || '')
@@ -88,7 +82,7 @@
 
   function getUser() {
     if (window.currentUser && window.currentUser.name) return window.currentUser;
-    window.currentUser = { id: '809764', name: 'وليد', av: '👑', coins: 5000 };
+    window.currentUser = { id: '809764', name: 'وليد', av: '👑', coins: 0 };
     return window.currentUser;
   }
 
@@ -215,7 +209,6 @@
   function renderLiveLobby(sec) {
     sec.innerHTML = `
       <div class="space-y-3">
-        <!-- شريط البداية السريع -->
         <div class="royal-card rounded-2xl p-3 space-y-2.5">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-1.5">
@@ -260,7 +253,6 @@
           ` : ''}
         </div>
 
-        <!-- شبكة البثوث والفيديوهات بأسلوب تيك توك -->
         <div class="grid grid-cols-2 gap-2.5">
           ${streams.map(function (s) {
             var isVideo = s.mode === 'video';
@@ -270,7 +262,6 @@
                   ${s.cover ? `<img src="${esc(s.cover)}" class="absolute inset-0 w-full h-full object-cover object-top opacity-75" onerror="this.style.display='none'" />` : ''}
                   <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-black/40"></div>
 
-                  <!-- شارة الحالة والمشاهدين -->
                   <div class="absolute top-2 inset-x-2 flex items-center justify-between z-10">
                     <span class="px-2 py-0.5 rounded-md ${isVideo ? 'bg-[#B026FF]' : 'bg-red-600'} text-white text-[9px] font-black flex items-center gap-1">
                       ${isVideo ? '🎬 فيديو' : '<span class="w-1.5 h-1.5 rounded-full bg-white live-dot-pulse"></span> LIVE'}
@@ -280,7 +271,6 @@
 
                   ${!s.cover ? `<div class="relative z-10 text-4xl mb-1">${esc(s.av || (isVideo ? '🎬' : '👑'))}</div>` : ''}
 
-                  <!-- بيانات المذيع والعنوان أسفل البطاقة -->
                   <div class="absolute bottom-2 inset-x-2 z-10 text-right space-y-0.5">
                     <p class="text-[11px] font-black text-white leading-4 line-clamp-2">${esc(s.title)}</p>
                     <div class="flex items-center gap-1 text-[10px] text-[#FFD700] font-bold">
@@ -296,8 +286,6 @@
       </div>
     `;
   }
-
-  var chosenCreateTheme = 'royal';
 
   window.toggleCreateLivePanel = function () {
     showCreatePanel = !showCreatePanel;
@@ -405,7 +393,6 @@
     sec.innerHTML = `
       <div class="relative w-full h-[80dvh] rounded-3xl overflow-hidden border border-[#FFD700]/35 bg-gradient-to-b ${getThemeClass(st.theme)} shadow-2xl flex flex-col justify-between select-none">
 
-        <!-- طبقة الفيديو أو الكاميرا أو مشهد البث -->
         <div class="absolute inset-0 z-0 flex items-center justify-center overflow-hidden">
           ${isVideo && st.videoUrl ? `
             <video id="lv-uploaded-video" src="${esc(st.videoUrl)}" playsinline autoplay loop controls class="w-full h-full object-contain bg-black"></video>
@@ -427,15 +414,12 @@
           `}
         </div>
 
-        <!-- طبقة القلوب والهدايا الطايرة -->
         <div id="lv-fx-layer" class="absolute inset-0 z-30 pointer-events-none overflow-hidden"></div>
 
-        <!-- الشريط المتحرك للهدايا الكبيرة -->
         <div id="lv-big-marquee" class="hidden absolute top-16 inset-x-0 z-30 pointer-events-none overflow-hidden bg-gradient-to-r from-[#4A148C]/95 via-[#8E24AA]/95 to-[#4A148C]/95 border-y border-[#FFD700] py-1.5 shadow-xl">
           <div id="lv-marquee-txt" class="live-ticker-anim text-xs font-black text-[#FFD700] px-4"></div>
         </div>
 
-        <!-- الشريط العلوي بأسلوب تيك توك -->
         <div class="relative z-20 p-3 bg-gradient-to-b from-black/80 via-black/35 to-transparent flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 bg-black/55 backdrop-blur-md border border-white/15 rounded-full pl-3 pr-1.5 py-1 max-w-[65%]">
             <div class="w-8 h-8 rounded-full bg-[#2A0D4E] border border-[#FFD700] flex items-center justify-center text-base shrink-0">
@@ -460,10 +444,8 @@
           </div>
         </div>
 
-        <!-- الجزء السفلي: التعليقات على اليسار + أزرار تيك توك الجانبية على اليمين -->
         <div class="relative z-20 p-3 bg-gradient-to-t from-black/90 via-black/45 to-transparent space-y-2.5">
           <div class="flex items-end justify-between gap-2">
-            <!-- شريط التعليقات الشفاف -->
             <div id="lv-comments-box" class="flex-1 max-h-36 overflow-y-auto space-y-1.5 pr-1">
               ${msgs.map(function (m) {
                 return `
@@ -475,7 +457,6 @@
               }).join('')}
             </div>
 
-            <!-- عمود أزرار تيك توك الجانبية -->
             <div class="flex flex-col items-center gap-2.5 shrink-0 pb-1">
               <button type="button" onclick="sendTikTokLike('${esc(st.id)}')" class="w-10 h-10 rounded-full bg-black/60 border border-pink-400/45 flex flex-col items-center justify-center active:scale-125 transition">
                 <span class="text-base leading-none">❤️</span>
@@ -500,14 +481,12 @@
             </div>
           </div>
 
-          <!-- شريط كتابة تعليق -->
           <form onsubmit="postTikTokComment(event, '${esc(st.id)}')" class="flex items-center gap-2">
             <input id="lv-comment-inp" type="text" placeholder="أضف تعليقاً..." class="flex-1 bg-black/65 border border-white/20 rounded-full px-3.5 py-2 text-xs text-white placeholder-purple-200/70 outline-none" />
             <button type="submit" class="px-4 py-2 rounded-full gold-gradient text-[#1A0833] text-xs font-black">إرسال</button>
           </form>
         </div>
 
-        <!-- درج الهدايا المنبثق -->
         ${showGiftDrawer ? `
           <div class="absolute inset-x-0 bottom-0 z-40 bg-[#180530]/98 border-t-2 border-[#FFD700] rounded-t-3xl p-3 space-y-2.5 shadow-2xl">
             <div class="flex items-center justify-between border-b border-purple-500/25 pb-1.5">
@@ -608,6 +587,9 @@
     var u = getUser();
     st.messages.push({ sender: u.name, text: txt });
     saveStreams();
+    if (typeof window.recordUserComment === 'function') {
+      window.recordUserComment(1);
+    }
     window.initLive();
   };
 
@@ -674,12 +656,20 @@
     var u = getUser();
 
     if (Number(u.coins || 0) < g.price) {
-      return alert('رصيد الكوينز غير كافٍ، اضغط على + في الأعلى لشحن الكوينز');
+      if (typeof window.openGooglePlayTopup === 'function') {
+        window.openGooglePlayTopup();
+        return;
+      }
+      return alert('رصيد الكوينز غير كافٍ، الشحن متاح من Google Play فقط 🔒');
     }
 
     u.coins = Number(u.coins) - g.price;
     if (typeof window.saveUserState === 'function') window.saveUserState();
     if (typeof window.syncUserUI === 'function') window.syncUserUI();
+
+    if (typeof window.recordUserGift === 'function') {
+      window.recordUserGift(1);
+    }
 
     var summary = u.name + ' أرسل ' + g.icon + ' ' + g.name + ' إلى ' + st.host + ' (🪙 ' + g.price + ')';
     st.messages.push({ sender: u.name, text: 'أرسل ' + g.icon + ' ' + g.name + ' (🪙 ' + g.price + ')' });
@@ -712,3 +702,4 @@
   setTimeout(window.initLive, 250);
   setTimeout(window.initLive, 800);
 })();
+ص
