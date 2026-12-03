@@ -51,7 +51,32 @@
         <section id="tab-moments" class="tab-sec hidden space-y-2.5"></section>
         <section id="tab-games" class="tab-sec hidden space-y-2.5"></section>
         <section id="tab-messages" class="tab-sec hidden space-y-2.5"></section>
-        <section id="tab-profile" class="tab-sec hidden space-y-2.5"></section>
+
+        <!-- قسم حسابي / الملف الشخصي -->
+        <section id="tab-profile" class="tab-sec hidden space-y-2.5">
+          <!-- زر تسجيل الدخول بحساب جوجل -->
+          <div id="google-login-box" class="royal-card rounded-2xl p-3.5 space-y-2 border border-[#FFD700]/40">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-black text-[#FFD700]">حساب Google</span>
+              <span id="google-user-email-badge" class="text-[10px] text-purple-300">غير مسجل</span>
+            </div>
+            <button type="button" id="google-signin-btn" onclick="signInWithGoogleHikawi()" class="w-full py-2.5 px-4 rounded-xl bg-white text-[#1A0833] font-black text-xs flex items-center justify-center gap-2 shadow active:scale-95 transition">
+              <span>🔐</span>
+              <span>تسجيل الدخول بحساب جوجل</span>
+            </button>
+          </div>
+
+          <!-- زر لوحة تحكم الإدارة - مخفي تماماً ولا يظهر إلا لحسابات الأدمن -->
+          <div id="admin-profile-entry" class="hidden">
+            <a href="admin.html" class="w-full py-3 px-4 rounded-2xl gold-gradient text-[#1A0833] font-black text-sm flex items-center justify-between shadow-lg border border-yellow-200/70 active:scale-95 transition">
+              <span class="flex items-center gap-2">
+                <span class="text-xl">👑</span>
+                <span>لوحة تحكم الإدارة</span>
+              </span>
+              <span class="text-xs bg-[#1A0833]/15 px-2.5 py-1 rounded-xl">دخول ⚡</span>
+            </a>
+          </div>
+        </section>
       </main>
 
       <nav class="fixed bottom-0 w-full max-w-md bg-[#140526] border-t border-[#F5B82E]/30 py-1.5 grid grid-cols-6 z-40">
@@ -69,12 +94,31 @@
 
   <!-- Firebase SDK (Compat) -->
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
   <script>
     (function () {
       var USER_KEY = 'hikawi_queen_user_v1';
       var cacheBust = 'v=' + Date.now();
+      var HIKAWI_ADMIN_EMAILS = [
+        'jdwalrwyy@gmail.com',
+        'waledwwwz41@gmail.com'
+      ];
+
+      var HIKAWI_FIREBASE_CONFIG = {
+        apiKey: "AIzaSyD-gSaq6GTuHeVUO-ZVLT3q8O-zPMouRtU",
+        authDomain: "waled-8d03c.firebaseapp.com",
+        projectId: "waled-8d03c",
+        storageBucket: "waled-8d03c.firebasestorage.app",
+        messagingSenderId: "687999441241",
+        appId: "1:687999441241:web:9d3f1ff22720a91a63d448",
+        measurementId: "G-W1F3F7T39J"
+      };
+
+      if (window.firebase && firebase.apps && !firebase.apps.length) {
+        firebase.initializeApp(HIKAWI_FIREBASE_CONFIG);
+      }
 
       function loadUser() {
         try {
@@ -87,7 +131,7 @@
             }
           }
         } catch (e) {}
-        return { id: '809764', name: 'وليد', av: '👑', coins: 0 };
+        return { id: '809764', name: 'وليد', av: '👑', coins: 0, email: '' };
       }
 
       window.currentUser = loadUser();
@@ -103,6 +147,8 @@
         var idEl = document.getElementById('u-id');
         if (coinsEl) coinsEl.innerText = Number(window.currentUser.coins || 0).toLocaleString();
         if (idEl) idEl.innerText = 'ID: ' + (window.currentUser.id || '809764');
+        ensureProfileAdminElements();
+        applyRoleAndGoogleUI(window.currentUser.email || '');
       };
 
       window.addCoins = function () {
@@ -112,6 +158,132 @@
           alert('الشحن متاح من Google Play فقط 🔒');
         }
       };
+
+      function normalizeEmail(e) {
+        return String(e || '').trim().toLowerCase();
+      }
+
+      function isAdminEmail(email) {
+        return HIKAWI_ADMIN_EMAILS.indexOf(normalizeEmail(email)) !== -1;
+      }
+
+      function ensureProfileAdminElements() {
+        var profileSec = document.getElementById('tab-profile');
+        if (!profileSec) return;
+
+        if (!document.getElementById('google-login-box')) {
+          var gBox = document.createElement('div');
+          gBox.id = 'google-login-box';
+          gBox.className = 'royal-card rounded-2xl p-3.5 space-y-2 border border-[#FFD700]/40';
+          gBox.innerHTML =
+            '<div class="flex items-center justify-between">' +
+              '<span class="text-xs font-black text-[#FFD700]">حساب Google</span>' +
+              '<span id="google-user-email-badge" class="text-[10px] text-purple-300">غير مسجل</span>' +
+            '</div>' +
+            '<button type="button" id="google-signin-btn" onclick="signInWithGoogleHikawi()" class="w-full py-2.5 px-4 rounded-xl bg-white text-[#1A0833] font-black text-xs flex items-center justify-center gap-2 shadow active:scale-95 transition">' +
+              '<span>🔐</span>' +
+              '<span>تسجيل الدخول بحساب جوجل</span>' +
+            '</button>';
+          profileSec.prepend(gBox);
+        }
+
+        if (!document.getElementById('admin-profile-entry')) {
+          var aBox = document.createElement('div');
+          aBox.id = 'admin-profile-entry';
+          aBox.className = 'hidden';
+          aBox.innerHTML =
+            '<a href="admin.html" class="w-full py-3 px-4 rounded-2xl gold-gradient text-[#1A0833] font-black text-sm flex items-center justify-between shadow-lg border border-yellow-200/70 active:scale-95 transition">' +
+              '<span class="flex items-center gap-2">' +
+                '<span class="text-xl">👑</span>' +
+                '<span>لوحة تحكم الإدارة</span>' +
+              '</span>' +
+              '<span class="text-xs bg-[#1A0833]/15 px-2.5 py-1 rounded-xl">دخول ⚡</span>' +
+            '</a>';
+          var gEl = document.getElementById('google-login-box');
+          if (gEl && gEl.nextSibling) {
+            profileSec.insertBefore(aBox, gEl.nextSibling);
+          } else {
+            profileSec.appendChild(aBox);
+          }
+        }
+      }
+
+      function applyRoleAndGoogleUI(email) {
+        ensureProfileAdminElements();
+        var clean = normalizeEmail(email || (window.currentUser && window.currentUser.email) || '');
+        var adminEntry = document.getElementById('admin-profile-entry');
+        var badge = document.getElementById('google-user-email-badge');
+        var btn = document.getElementById('google-signin-btn');
+
+        if (adminEntry) {
+          if (isAdminEmail(clean)) {
+            adminEntry.classList.remove('hidden');
+          } else {
+            adminEntry.classList.add('hidden');
+          }
+        }
+
+        if (badge) {
+          badge.innerText = clean ? clean : 'غير مسجل';
+        }
+        if (btn) {
+          btn.innerHTML = clean
+            ? '<span>✅</span><span>متصل بـ Google (' + clean + ')</span>'
+            : '<span>🔐</span><span>تسجيل الدخول بحساب جوجل</span>';
+        }
+      }
+
+      window.signInWithGoogleHikawi = function () {
+        if (!window.firebase || !firebase.auth) {
+          return alert('خدمة Firebase Auth غير متاحة حالياً');
+        }
+        var provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+
+        firebase.auth().signInWithPopup(provider).then(function (result) {
+          var gUser = result.user;
+          if (!gUser) return;
+          var cleanEmail = normalizeEmail(gUser.email);
+          window.currentUser.email = cleanEmail;
+          if (gUser.displayName && (!window.currentUser.name || window.currentUser.name === 'وليد')) {
+            window.currentUser.name = gUser.displayName;
+          }
+          if (gUser.photoURL) {
+            window.currentUser.photoURL = gUser.photoURL;
+          }
+          window.saveUserState();
+
+          if (firebase.firestore) {
+            var db = firebase.firestore();
+            var docId = String(window.currentUser.id || gUser.uid);
+            db.collection('users').doc(docId).set({
+              id: docId,
+              name: window.currentUser.name || 'عضو',
+              email: cleanEmail,
+              photoURL: gUser.photoURL || '',
+              updatedAt: Date.now()
+            }, { merge: true }).catch(function () {});
+          }
+
+          applyRoleAndGoogleUI(cleanEmail);
+          window.syncUserUI();
+        }).catch(function (err) {
+          alert('تعذر تسجيل الدخول بجوجل: ' + (err && err.message ? err.message : 'حاول مرة أخرى'));
+        });
+      };
+
+      if (window.firebase && firebase.auth) {
+        firebase.auth().onAuthStateChanged(function (user) {
+          if (user && user.email) {
+            var cleanEmail = normalizeEmail(user.email);
+            window.currentUser.email = cleanEmail;
+            window.saveUserState();
+            applyRoleAndGoogleUI(cleanEmail);
+          } else {
+            applyRoleAndGoogleUI(window.currentUser.email || '');
+          }
+        });
+      }
 
       var SECTION_INITS = {
         rooms: 'initRooms',
@@ -147,6 +319,9 @@
             console.error(fnName + ' error:', err);
           }
         }
+        if (tabName === 'profile') {
+          applyRoleAndGoogleUI(window.currentUser.email || '');
+        }
       };
 
       var MODULE_SCRIPTS = [
@@ -168,6 +343,7 @@
       });
 
       window.addEventListener('DOMContentLoaded', function () {
+        ensureProfileAdminElements();
         window.syncUserUI();
         Object.keys(SECTION_INITS).forEach(function (key) {
           var fn = window[SECTION_INITS[key]];
@@ -175,6 +351,7 @@
             try { fn(); } catch (e) {}
           }
         });
+        applyRoleAndGoogleUI(window.currentUser.email || '');
       });
     })();
   </script>
