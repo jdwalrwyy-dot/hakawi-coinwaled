@@ -267,6 +267,9 @@
 
           applyRoleAndGoogleUI(cleanEmail);
           window.syncUserUI();
+          if (typeof window.refreshHikawiCoinSync === 'function') {
+            window.refreshHikawiCoinSync();
+          }
         }).catch(function (err) {
           alert('تعذر تسجيل الدخول بجوجل: ' + (err && err.message ? err.message : 'حاول مرة أخرى'));
         });
@@ -284,6 +287,45 @@
           }
         });
       }
+
+      // مزامنة الكوينز والبيانات الفورية من Firestore
+      (function syncFirestoreUserCoins() {
+        if (!window.firebase || !firebase.firestore) return;
+        var db = firebase.firestore();
+        var unsubscribeUserDoc = null;
+
+        function attachUserCoinListener() {
+          if (typeof unsubscribeUserDoc === 'function') {
+            try { unsubscribeUserDoc(); } catch (e) {}
+            unsubscribeUserDoc = null;
+          }
+          var uid = String((window.currentUser && window.currentUser.id) || '').trim();
+          if (!uid) return;
+
+          unsubscribeUserDoc = db.collection('users').doc(uid).onSnapshot(function (doc) {
+            if (!doc.exists) return;
+            var data = doc.data() || {};
+            if (typeof data.coins === 'number') {
+              window.currentUser.coins = Math.max(0, data.coins);
+            }
+            if (data.email && !window.currentUser.email) {
+              window.currentUser.email = normalizeEmail(data.email);
+            }
+            if (data.role) {
+              window.currentUser.role = data.role;
+            }
+            window.saveUserState();
+            if (typeof window.syncUserUI === 'function') {
+              window.syncUserUI();
+            }
+          }, function () {});
+        }
+
+        window.addEventListener('DOMContentLoaded', function () {
+          setTimeout(attachUserCoinListener, 500);
+        });
+        window.refreshHikawiCoinSync = attachUserCoinListener;
+      })();
 
       var SECTION_INITS = {
         rooms: 'initRooms',
