@@ -114,6 +114,7 @@
 
   <script>
     (function () {
+      window.__HIKAWI_INDEX_AUTH_ACTIVE = true;
       var USER_KEY = 'hikawi_queen_user_v1';
       var cacheBust = 'v=' + Date.now();
       var HIKAWI_ADMIN_EMAILS = [
@@ -317,29 +318,71 @@
         }
       }
 
+      function buildGoogleProvider() {
+        var provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        return provider;
+      }
+
+      function handleGoogleAuthSuccess(gUser) {
+        if (!gUser || !gUser.email) return;
+        var cleanEmail = normalizeEmail(gUser.email);
+        var db = firebase.firestore ? firebase.firestore() : null;
+        var statusEl = document.getElementById('welcome-login-status');
+        if (statusEl) statusEl.innerText = '✅ تم تسجيل الدخول بنجاح';
+        assignUserIdIfMissing(db, cleanEmail, gUser.displayName || '', gUser.photoURL || '');
+      }
+
       window.signInWithGoogleHikawi = function () {
         if (!window.firebase || !firebase.auth) {
           return alert('خدمة Firebase Auth غير متاحة حالياً');
         }
         var statusEl = document.getElementById('welcome-login-status');
-        if (statusEl) statusEl.innerText = '⏳ جاري فتح نافذة تسجيل الدخول بحساب جوجل...';
+        if (statusEl) statusEl.innerText = '⏳ جاري تسجيل الدخول بحساب جوجل...';
 
-        var provider = new firebase.auth.GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: 'select_account' });
+        var provider = buildGoogleProvider();
 
         firebase.auth().signInWithPopup(provider).then(function (result) {
-          var gUser = result.user;
-          if (!gUser) return;
-          var cleanEmail = normalizeEmail(gUser.email);
-          var db = firebase.firestore ? firebase.firestore() : null;
-          assignUserIdIfMissing(db, cleanEmail, gUser.displayName || '', gUser.photoURL || '');
+          handleGoogleAuthSuccess(result && result.user);
         }).catch(function (err) {
-          if (statusEl) statusEl.innerText = '❌ تعذر تسجيل الدخول، اضغط للمحاولة مرة أخرى';
-          alert('تعذر تسجيل الدخول بجوجل: ' + (err && err.message ? err.message : 'حاول مرة أخرى'));
+          var code = (err && err.code) || '';
+          var fallbackCodes = [
+            'auth/popup-blocked',
+            'auth/popup-closed-by-user',
+            'auth/operation-not-supported-in-this-environment',
+            'auth/cancelled-popup-request'
+          ];
+          if (fallbackCodes.indexOf(code) !== -1) {
+            if (statusEl) statusEl.innerText = '⏳ جاري التحويل إلى صفحة تسجيل الدخول بجوجل...';
+            firebase.auth().signInWithRedirect(provider).catch(function (redErr) {
+              var rCode = (redErr && redErr.code) || 'unknown';
+              var rMsg = (redErr && redErr.message) || 'حاول مرة أخرى';
+              if (statusEl) statusEl.innerText = '❌ خطأ (' + rCode + '): اضغط للمحاولة مرة أخرى';
+              alert('فشل التحويل لتسجيل الدخول بجوجل [' + rCode + ']: ' + rMsg);
+            });
+            return;
+          }
+
+          var msg = (err && err.message) || 'حاول مرة أخرى';
+          if (statusEl) statusEl.innerText = '❌ خطأ (' + (code || 'auth') + '): اضغط للمحاولة مرة أخرى';
+          alert('تعذر تسجيل الدخول بجوجل [' + (code || 'unknown') + ']: ' + msg);
         });
       };
 
       if (window.firebase && firebase.auth) {
+        firebase.auth().getRedirectResult().then(function (result) {
+          if (result && result.user) {
+            handleGoogleAuthSuccess(result.user);
+          }
+        }).catch(function (err) {
+          var code = (err && err.code) || '';
+          if (code) {
+            var statusEl = document.getElementById('welcome-login-status');
+            if (statusEl) statusEl.innerText = '❌ خطأ بعد التحويل (' + code + ')';
+            console.error('Google redirect error:', err);
+          }
+        });
+
         firebase.auth().onAuthStateChanged(function (user) {
           if (user && user.email) {
             var cleanEmail = normalizeEmail(user.email);
