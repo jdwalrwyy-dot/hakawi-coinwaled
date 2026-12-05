@@ -250,7 +250,8 @@
 
       function applyRoleAndGoogleUI(email) {
         ensureProfileAdminElements();
-        var clean = normalizeEmail(email || (window.currentUser && window.currentUser.email) || '');
+        var authEmail = (window.firebase && firebase.auth && firebase.auth().currentUser && firebase.auth().currentUser.email) || '';
+        var clean = normalizeEmail(email || authEmail || (window.currentUser && window.currentUser.email) || '');
         var adminEntry = document.getElementById('admin-profile-entry');
         var badge = document.getElementById('google-user-email-badge');
         var btn = document.getElementById('google-signin-btn');
@@ -273,6 +274,8 @@
         }
         updateInitialAuthGate();
       }
+
+      window.applyRoleAndGoogleUI = applyRoleAndGoogleUI;
 
       function assignUserIdIfMissing(db, cleanEmail, displayName, photoURL) {
         if (!window.currentUser.id) {
@@ -394,7 +397,6 @@
         });
       }
 
-      // مزامنة الكوينز والبيانات الفورية من Firestore
       (function syncFirestoreUserCoins() {
         if (!window.firebase || !firebase.firestore) return;
         var db = firebase.firestore();
@@ -469,6 +471,9 @@
         }
         if (tabName === 'profile') {
           applyRoleAndGoogleUI(window.currentUser.email || '');
+          setTimeout(function () {
+            applyRoleAndGoogleUI(window.currentUser.email || '');
+          }, 150);
         }
       };
 
@@ -500,6 +505,9 @@
           }
         });
         applyRoleAndGoogleUI(window.currentUser.email || '');
+        setTimeout(function () {
+          applyRoleAndGoogleUI(window.currentUser.email || '');
+        }, 800);
       });
     })();
   </script>
