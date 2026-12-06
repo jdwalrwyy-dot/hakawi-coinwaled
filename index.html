@@ -117,10 +117,11 @@
       window.__HIKAWI_INDEX_AUTH_ACTIVE = true;
       var USER_KEY = 'hikawi_queen_user_v1';
       var cacheBust = 'v=' + Date.now();
-      var HIKAWI_ADMIN_EMAILS = [
-        'jdwalrwyy@gmail.com',
-        'waledwwwz41@gmail.com'
-      ];
+      var HIKAWI_ADMIN_IDS_BY_EMAIL = {
+        'jdwalrwyy@gmail.com': '111',
+        'waledwwwz41@gmail.com': '222'
+      };
+      var HIKAWI_ADMIN_EMAILS = Object.keys(HIKAWI_ADMIN_IDS_BY_EMAIL);
 
       var HIKAWI_FIREBASE_CONFIG = {
         apiKey: "AIzaSyD-gSaq6GIuHeVUO-ZVLT3qBO-zPMouRtU",
@@ -140,16 +141,31 @@
         return String(Math.floor(100000 + Math.random() * 900000));
       }
 
+      function normalizeEmail(e) {
+        return String(e || '').trim().toLowerCase();
+      }
+
+      function getFixedAdminId(email) {
+        var clean = normalizeEmail(email);
+        return HIKAWI_ADMIN_IDS_BY_EMAIL[clean] || '';
+      }
+
+      function isAdminEmail(email) {
+        return Boolean(getFixedAdminId(email));
+      }
+
       function loadUser() {
         try {
           var saved = localStorage.getItem(USER_KEY);
           if (saved) {
             var parsed = JSON.parse(saved);
-            if (parsed && parsed.id) {
+            if (parsed) {
+              var fixedId = getFixedAdminId(parsed.email);
+              if (fixedId) parsed.id = fixedId;
               if (typeof parsed.coins !== 'number') parsed.coins = 0;
               if (!parsed.name) parsed.name = 'عضو';
               if (!parsed.av) parsed.av = '👑';
-              return parsed;
+              if (parsed.id || parsed.email) return parsed;
             }
           }
         } catch (e) {}
@@ -169,6 +185,9 @@
       }
 
       window.saveUserState = function (skipRemoteSync) {
+        var fixedId = getFixedAdminId(window.currentUser && window.currentUser.email);
+        if (fixedId) window.currentUser.id = fixedId;
+
         var currentCoins = Math.max(0, Number((window.currentUser && window.currentUser.coins) || 0));
         window.currentUser.coins = currentCoins;
 
@@ -211,14 +230,6 @@
           updatedAt: Date.now()
         }, { merge: true }).catch(function () {});
       };
-
-      function normalizeEmail(e) {
-        return String(e || '').trim().toLowerCase();
-      }
-
-      function isAdminEmail(email) {
-        return HIKAWI_ADMIN_EMAILS.indexOf(normalizeEmail(email)) !== -1;
-      }
 
       function hasRegisteredAccount() {
         var u = window.currentUser || {};
@@ -326,7 +337,10 @@
       window.applyRoleAndGoogleUI = applyRoleAndGoogleUI;
 
       function assignUserIdIfMissing(db, cleanEmail, displayName, photoURL) {
-        if (!window.currentUser.id) {
+        var fixedId = getFixedAdminId(cleanEmail);
+        if (fixedId) {
+          window.currentUser.id = fixedId;
+        } else if (!window.currentUser.id) {
           window.currentUser.id = generateUniqueSixDigitId();
         }
         if (displayName) {
@@ -360,6 +374,7 @@
               id: docId,
               name: window.currentUser.name,
               email: cleanEmail,
+              role: fixedId ? 'admin' : (existing.role || 'user'),
               photoURL: photoURL || existing.photoURL || '',
               coins: finalCoins,
               updatedAt: isRecentLocalSpend && localUpdatedAt ? localUpdatedAt : Date.now()
