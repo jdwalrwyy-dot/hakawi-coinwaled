@@ -157,11 +157,59 @@
       }
 
       window.currentUser = loadUser();
+      var lastSyncedCoins = Math.max(0, Number(window.currentUser.coins || 0));
+      var suppressRemoteCoinOverwrite = false;
 
-      window.saveUserState = function () {
+      function pushCoinsToFirestore(uid, coinsVal, ts) {
+        if (!uid || !window.firebase || !firebase.firestore) return;
+        firebase.firestore().collection('users').doc(uid).set({
+          coins: Math.max(0, Number(coinsVal || 0)),
+          updatedAt: ts || Date.now()
+        }, { merge: true }).catch(function () {});
+      }
+
+      window.saveUserState = function (skipRemoteSync) {
+        var currentCoins = Math.max(0, Number((window.currentUser && window.currentUser.coins) || 0));
+        window.currentUser.coins = currentCoins;
+
+        if (!skipRemoteSync && !suppressRemoteCoinOverwrite && currentCoins !== lastSyncedCoins) {
+          var nowTs = Date.now();
+          lastSyncedCoins = currentCoins;
+          window.currentUser._coinUpdatedAt = nowTs;
+          var uid = String((window.currentUser && window.currentUser.id) || '').trim();
+          pushCoinsToFirestore(uid, currentCoins, nowTs);
+        }
+
         try {
           localStorage.setItem(USER_KEY, JSON.stringify(window.currentUser));
         } catch (e) {}
+      };
+
+      window.setHikawiCoins = function (nextCoins) {
+        var cleanCoins = Math.max(0, Number(nextCoins || 0));
+        var nowTs = Date.now();
+        window.currentUser.coins = cleanCoins;
+        window.currentUser._coinUpdatedAt = nowTs;
+        lastSyncedCoins = cleanCoins;
+        try {
+          localStorage.setItem(USER_KEY, JSON.stringify(window.currentUser));
+        } catch (e) {}
+        var uid = String((window.currentUser && window.currentUser.id) || '').trim();
+        pushCoinsToFirestore(uid, cleanCoins, nowTs);
+        if (typeof window.syncUserUI === 'function') {
+          window.syncUserUI();
+        }
+      };
+
+      window.recordHikawiGiftDiamonds = function (recipientId, amount) {
+        var targetId = String(recipientId || (window.currentUser && window.currentUser.id) || '').trim();
+        var diamonds = Math.max(0, Number(amount || 0));
+        if (!targetId || !diamonds || !window.firebase || !firebase.firestore) return;
+        firebase.firestore().collection('diamond_targets').doc(targetId).set({
+          userId: targetId,
+          diamonds: firebase.firestore.FieldValue.increment(diamonds),
+          updatedAt: Date.now()
+        }, { merge: true }).catch(function () {});
       };
 
       function normalizeEmail(e) {
@@ -290,15 +338,23 @@
         if (photoURL) {
           window.currentUser.photoURL = photoURL;
         }
-        window.saveUserState();
+        window.saveUserState(true);
 
         if (db) {
           var docId = String(window.currentUser.id);
           db.collection('users').doc(docId).get().then(function (snap) {
             var existing = snap && snap.exists ? (snap.data() || {}) : {};
-            var finalCoins = typeof existing.coins === 'number' ? existing.coins : Number(window.currentUser.coins || 0);
+            var localUpdatedAt = Number(window.currentUser._coinUpdatedAt || 0);
+            var isRecentLocalSpend = localUpdatedAt > 0 && (Date.now() - localUpdatedAt < 15000);
+            var finalCoins = isRecentLocalSpend
+              ? Math.max(0, Number(window.currentUser.coins || 0))
+              : (typeof existing.coins === 'number' ? Math.max(0, existing.coins) : Number(window.currentUser.coins || 0));
+
+            suppressRemoteCoinOverwrite = true;
             window.currentUser.coins = finalCoins;
-            window.saveUserState();
+            lastSyncedCoins = finalCoins;
+            window.saveUserState(true);
+            suppressRemoteCoinOverwrite = false;
 
             db.collection('users').doc(docId).set({
               id: docId,
@@ -306,7 +362,7 @@
               email: cleanEmail,
               photoURL: photoURL || existing.photoURL || '',
               coins: finalCoins,
-              updatedAt: Date.now()
+              updatedAt: isRecentLocalSpend && localUpdatedAt ? localUpdatedAt : Date.now()
             }, { merge: true }).catch(function () {});
 
             window.syncUserUI();
@@ -413,8 +469,22 @@
           unsubscribeUserDoc = db.collection('users').doc(uid).onSnapshot(function (doc) {
             if (!doc.exists) return;
             var data = doc.data() || {};
+            var localUpdatedAt = Number(window.currentUser._coinUpdatedAt || 0);
+            var remoteUpdatedAt = Number(data.updatedAt || 0);
+            var isRecentLocalSpend = localUpdatedAt > 0 && (Date.now() - localUpdatedAt < 15000);
+
             if (typeof data.coins === 'number') {
-              window.currentUser.coins = Math.max(0, data.coins);
+              var remoteCoins = Math.max(0, data.coins);
+              var localCoins = Math.max(0, Number(window.currentUser.coins || 0));
+              if ((isRecentLocalSpend || localUpdatedAt > remoteUpdatedAt) && remoteCoins !== localCoins) {
+                pushCoinsToFirestore(uid, localCoins, localUpdatedAt || Date.now());
+              } else {
+                suppressRemoteCoinOverwrite = true;
+                window.currentUser.coins = remoteCoins;
+                lastSyncedCoins = remoteCoins;
+                window.saveUserState(true);
+                suppressRemoteCoinOverwrite = false;
+              }
             }
             if (data.email && !window.currentUser.email) {
               window.currentUser.email = normalizeEmail(data.email);
@@ -422,7 +492,6 @@
             if (data.role) {
               window.currentUser.role = data.role;
             }
-            window.saveUserState();
             if (typeof window.syncUserUI === 'function') {
               window.syncUserUI();
             }
