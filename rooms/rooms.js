@@ -13,26 +13,6 @@
   };
 
   var db = null;
-  var roomsUnsubscribe = null;
-  var activeRoomUnsubscribe = null;
-  var messagesUnsubscribe = null;
-  var renderedMessageIds = {};
-  var seenGiftIds = {};
-
-  var localStream = null;
-  var micEnabled = false;
-  var speakerMuted = false;
-  var activeVoiceRoomId = null;
-  var peerConnections = {};
-  var unsubVoiceMembers = null;
-  var unsubVoiceSignals = null;
-  var activeSpeakersMap = {};
-  var roomMembersMap = {};
-
-  var myPeerId = (window.currentUser && window.currentUser.id)
-    ? String(window.currentUser.id) + '_' + Math.random().toString(36).slice(2, 6)
-    : 'user_' + Math.random().toString(36).slice(2, 8);
-
   var rtcConfig = {
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
@@ -179,12 +159,4 @@
       mics: 10,
       theme: 'blue',
       img: '',
-      host: { id: '1006', name: 'صوت الليل', av: '🎙️', bio: 'ليلة الطرب والمواويل 🎙️' },
-      mutedUsers: [],
-      bannedUsers: [],
-      diamonds: 0
-    }
-  ];
-
-  var ROOM_THEMES = [
-    { id: 'queen', name: 'الملكة حكاوي', bg: 'from-[#230945] via-[#13
+      host: { id: '1006', name: 'صوت الليل', av: '🎙️', bio:
