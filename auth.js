@@ -80,7 +80,7 @@
     window.currentUser.coins = Math.max(0, Number(newCoins || 0));
     window.currentUser._coinUpdatedAt = Date.now();
     window.saveUserState(true);
-    window.syncUserUI();
+    if (typeof window.syncUserUI === 'function') window.syncUserUI();
   };
 
   function subscribeUserFirestore(uid) {
@@ -106,7 +106,7 @@
         if (data.name) window.currentUser.name = data.name;
         if (data.av) window.currentUser.av = data.av;
         window.saveUserState(false);
-        window.syncUserUI();
+        if (typeof window.syncUserUI === 'function') window.syncUserUI();
       }
     }, function () {});
   }
@@ -243,7 +243,7 @@
   window.startMainApp = function (userObj) {
     window.currentUser = userObj;
     window.saveUserState(true);
-    window.syncUserUI();
+    if (typeof window.syncUserUI === 'function') window.syncUserUI();
     subscribeUserFirestore(userObj.id);
 
     if (typeof window.initRooms === 'function') window.initRooms();
@@ -251,35 +251,42 @@
     if (typeof window.initMoments === 'function') window.initMoments();
     if (typeof window.initGames === 'function') window.initGames();
     if (typeof window.initMessages === 'function') window.initMessages();
+    if (typeof window.initProfile === 'function') window.initProfile();
     window.showScreen('main-app');
   };
 
-  window.syncUserUI = function () {
-    if (!window.currentUser) return;
-    var idEl = document.getElementById('u-id');
-    var coinsEl = document.getElementById('u-coins');
-    if (idEl) idEl.innerText = 'ID: ' + window.currentUser.id;
-    if (coinsEl) coinsEl.innerText = Number(window.currentUser.coins || 0).toLocaleString();
-    if (typeof window.renderProfileTab === 'function') window.renderProfileTab();
-  };
+  if (typeof window.syncUserUI !== 'function') {
+    window.syncUserUI = function () {
+      if (!window.currentUser) return;
+      var idEl = document.getElementById('u-id');
+      var coinsEl = document.getElementById('u-coins');
+      if (idEl) idEl.innerText = 'ID: ' + window.currentUser.id;
+      if (coinsEl) coinsEl.innerText = Number(window.currentUser.coins || 0).toLocaleString();
+      if (typeof window.renderProfileTab === 'function') window.renderProfileTab();
+    };
+  }
 
-  window.addCoins = function () {
-    if (!window.currentUser) return;
-    window.setHikawiCoins(Number(window.currentUser.coins || 0) + 2000);
-    alert('🎁 تم شحن 2,000 كوينز مجانية!');
-  };
+  if (typeof window.addCoins !== 'function') {
+    window.addCoins = function () {
+      if (!window.currentUser) return;
+      window.setHikawiCoins(Number(window.currentUser.coins || 0) + 2000);
+      alert('🎁 تم شحن 2,000 كوينز مجانية!');
+    };
+  }
 
-  window.switchTab = function (tabName, btn) {
-    document.querySelectorAll('.tab-sec').forEach(function (s) {
-      s.classList.add('hidden');
-    });
-    var sec = document.getElementById('tab-' + tabName);
-    if (sec) sec.classList.remove('hidden');
-    document.querySelectorAll('.nav-b').forEach(function (b) {
-      b.classList.replace('text-[#FFD700]', 'text-purple-300');
-    });
-    if (btn) btn.classList.replace('text-purple-300', 'text-[#FFD700]');
-  };
+  if (typeof window.switchTab !== 'function') {
+    window.switchTab = function (tabName, btn) {
+      document.querySelectorAll('.tab-sec').forEach(function (s) {
+        s.classList.add('hidden');
+      });
+      var sec = document.getElementById('tab-' + tabName);
+      if (sec) sec.classList.remove('hidden');
+      document.querySelectorAll('.nav-b').forEach(function (b) {
+        b.classList.replace('text-[#FFD700]', 'text-purple-300');
+      });
+      if (btn) btn.classList.replace('text-purple-300', 'text-[#FFD700]');
+    };
+  }
 
   window.logoutUser = function () {
     if (typeof userDocUnsub === 'function') {
