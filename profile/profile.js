@@ -7,7 +7,7 @@
   var USD_RATE = 50;
 
   var FIREBASE_CONFIG = {
-    apiKey: "AIzaSyD-gSaq6GTuHeVUO-ZVLT3qBO-zPMouRtU",
+    apiKey: "AIzaSyD-gSaq6GIuHeVUO-ZVLT3qBO-zPMouRtU",
     authDomain: "waled-8d03c.firebaseapp.com",
     projectId: "waled-8d03c",
     storageBucket: "waled-8d03c.firebasestorage.app",
@@ -24,10 +24,10 @@
   ];
 
   var SAMPLE_USERS = [
-    { id: 'host_1001', name: 'الملكة حكاوي', av: '👸', photo: '', bio: 'إدارة حكاوي كوين الرسمية 👑', commentsCount: 142, giftsCount: 380 },
-    { id: 'host_1002', name: 'أبو الفوارس', av: '🦁', photo: '', bio: 'صاحب سهرة الصعيد والجدعان 🔥', commentsCount: 89, giftsCount: 215 },
-    { id: 'host_1003', name: 'كابتن مصر', av: '🦅', photo: '', bio: 'مجلس الملوك VIP 🦅', commentsCount: 64, giftsCount: 150 },
-    { id: 'host_1004', name: 'نور الهدى', av: '🦋', photo: '', bio: 'سهرة النجوم والمواهب 🌟', commentsCount: 112, giftsCount: 290 }
+    { id: '111', name: 'الملكة حكاوي', av: '👸', photo: '', bio: 'إدارة حكاوي كوين الرسمية 👑', commentsCount: 142, giftsCount: 380 },
+    { id: '1002', name: 'أبو الفوارس', av: '🦁', photo: '', bio: 'صاحب سهرة الصعيد والجدعان 🔥', commentsCount: 89, giftsCount: 215 },
+    { id: '1003', name: 'كابتن مصر', av: '🦅', photo: '', bio: 'مجلس الملوك VIP 🦅', commentsCount: 64, giftsCount: 150 },
+    { id: '1004', name: 'نور الهدى', av: '🦋', photo: '', bio: 'سهرة النجوم والمواهب 🌟', commentsCount: 112, giftsCount: 290 }
   ];
 
   var REPORT_REASONS = [
@@ -500,8 +500,7 @@
 
   window.openOtherUserProfile = function (userObj) {
     if (!userObj || !userObj.name) return;
-    ensureProfileModals();
-    inspectedUser = {
+    var payload = {
       id: String(userObj.id || ('u_' + userObj.name)),
       name: userObj.name,
       av: userObj.av || '👤',
@@ -510,319 +509,16 @@
       commentsCount: Number(userObj.commentsCount || 0),
       giftsCount: Number(userObj.giftsCount || 0)
     };
+    if (typeof window.openInspectedUserCard === 'function') {
+      window.openInspectedUserCard(payload);
+      return;
+    }
+
+    ensureProfileModals();
+    inspectedUser = payload;
 
     var avWrap = document.getElementById('ou-avatar-wrap');
     var nameEl = document.getElementById('ou-name');
     var idEl = document.getElementById('ou-id');
     var bioEl = document.getElementById('ou-bio');
-    var comEl = document.getElementById('ou-comments');
-    var giftEl = document.getElementById('ou-gifts');
-    var blockBtn = document.getElementById('ou-block-btn');
-
-    if (avWrap) avWrap.innerHTML = renderAvatarCircleHTML(inspectedUser, 'w-16 h-16 mx-auto', 'text-3xl');
-    if (nameEl) nameEl.innerText = inspectedUser.name;
-    if (idEl) idEl.innerText = 'ID: ' + inspectedUser.id;
-    if (bioEl) bioEl.innerText = inspectedUser.bio;
-    if (comEl) comEl.innerText = Number(inspectedUser.commentsCount).toLocaleString();
-    if (giftEl) giftEl.innerText = Number(inspectedUser.giftsCount).toLocaleString();
-
-    var blocked = window.isUserBlocked(inspectedUser.id);
-    if (blockBtn) blockBtn.innerText = blocked ? '✅ فك الحظر' : '🚫 حظر';
-
-    var m = document.getElementById('other-user-modal');
-    if (m) m.classList.remove('hidden');
-  };
-
-  window.openOtherUserById = function (id) {
-    var found = SAMPLE_USERS.find(function (x) { return String(x.id) === String(id); });
-    if (found) window.openOtherUserProfile(found);
-  };
-
-  window.closeOtherUserModal = function () {
-    var m = document.getElementById('other-user-modal');
-    if (m) m.classList.add('hidden');
-  };
-
-  window.toggleBlockInspectedUser = function () {
-    if (!inspectedUser) return;
-    var idx = blockedUsers.findIndex(function (b) { return String(b.id) === String(inspectedUser.id); });
-    if (idx !== -1) {
-      blockedUsers.splice(idx, 1);
-      saveProfileLocal();
-      syncCurrentUserToFirestore();
-      window.closeOtherUserModal();
-      window.initProfile();
-      alert('تم فك الحظر عن ' + inspectedUser.name + ' ✅');
-      return;
-    }
-
-    blockedUsers.unshift({
-      id: inspectedUser.id,
-      name: inspectedUser.name,
-      av: inspectedUser.av || '👤',
-      blockedAt: new Date().toISOString()
-    });
-    saveProfileLocal();
-    syncCurrentUserToFirestore();
-    window.closeOtherUserModal();
-    window.initProfile();
-    alert('تم حظر ' + inspectedUser.name + ' بنجاح 🚫');
-  };
-
-  window.unblockUserById = function (userId) {
-    blockedUsers = blockedUsers.filter(function (b) { return String(b.id) !== String(userId); });
-    saveProfileLocal();
-    syncCurrentUserToFirestore();
-    window.initProfile();
-  };
-
-  window.openReportInspectedUser = function () {
-    if (!inspectedUser) return;
-    ensureProfileModals();
-    pendingReportUser = inspectedUser;
-    var targetEl = document.getElementById('prof-rep-target');
-    var notesEl = document.getElementById('prof-rep-notes');
-    if (targetEl) targetEl.innerText = 'المستخدم: ' + pendingReportUser.name + ' (ID: ' + pendingReportUser.id + ')';
-    if (notesEl) notesEl.value = '';
-    var rm = document.getElementById('prof-report-modal');
-    if (rm) rm.classList.remove('hidden');
-  };
-
-  window.closeProfReportModal = function () {
-    var rm = document.getElementById('prof-report-modal');
-    if (rm) rm.classList.add('hidden');
-    pendingReportUser = null;
-  };
-
-  window.submitProfUserReport = function () {
-    if (!pendingReportUser) return;
-    var u = getUser();
-    var sel = document.getElementById('prof-rep-reason');
-    var notesEl = document.getElementById('prof-rep-notes');
-    var reason = sel ? sel.value : REPORT_REASONS[0];
-    var notes = notesEl ? notesEl.value.trim() : '';
-
-    var entry = {
-      id: 'rep_' + Date.now(),
-      kind: 'user',
-      targetName: pendingReportUser.name,
-      targetId: String(pendingReportUser.id),
-      reportedBy: u.name || 'عضو',
-      reportedById: String(u.id || ''),
-      reason: reason,
-      notes: notes,
-      createdAt: new Date().toISOString()
-    };
-
-    try {
-      var raw = localStorage.getItem(REPORTS_KEY);
-      var list = raw ? JSON.parse(raw) : [];
-      if (!Array.isArray(list)) list = [];
-      list.unshift(entry);
-      localStorage.setItem(REPORTS_KEY, JSON.stringify(list.slice(0, 50)));
-    } catch (e) {}
-
-    var firestore = initFirestore();
-    if (firestore) {
-      firestore.collection('reports').doc(entry.id).set(entry).catch(function (err) {
-        console.error('Save user report error:', err);
-      });
-    }
-
-    window.closeProfReportModal();
-    window.closeOtherUserModal();
-    alert('تم إرسال البلاغ بنجاح ✅');
-  };
-
-  window.triggerStudioPhotoPicker = function () {
-    var inp = document.getElementById('p-photo-input');
-    if (inp) inp.click();
-  };
-
-  window.handleStudioPhotoChange = function (e) {
-    var file = e && e.target && e.target.files && e.target.files[0];
-    if (!file) return;
-
-    var reader = new FileReader();
-    reader.onload = function (ev) {
-      var img = new Image();
-      img.onload = function () {
-        var canvas = document.createElement('canvas');
-        var maxSide = 260;
-        var w = img.width;
-        var h = img.height;
-        if (w > h && w > maxSide) {
-          h = Math.round((h * maxSide) / w);
-          w = maxSide;
-        } else if (h >= w && h > maxSide) {
-          w = Math.round((w * maxSide) / h);
-          h = maxSide;
-        }
-        canvas.width = w;
-        canvas.height = h;
-        var ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
-        var compressedDataUrl = canvas.toDataURL('image/jpeg', 0.75);
-
-        var u = getUser();
-        u.photo = compressedDataUrl;
-        saveProfileLocal();
-        syncCurrentUserToFirestore();
-        window.initProfile();
-      };
-      img.src = ev.target.result;
-    };
-    reader.readAsDataURL(file);
-  };
-
-  window.clearStudioPhoto = function () {
-    var u = getUser();
-    u.photo = '';
-    saveProfileLocal();
-    syncCurrentUserToFirestore();
-    window.initProfile();
-  };
-
-  window.initProfile = function () {
-    try {
-      var sec = document.getElementById('tab-profile');
-      if (!sec) return;
-      ensureProfileModals();
-      attachObserver();
-
-      var u = getUser();
-      if (u.id && lastBoundUserId !== u.id) {
-        lastBoundUserId = u.id;
-        loadProfileLocalForUser(u.id);
-        loadCurrentUserFromFirestore(u.id);
-      }
-
-      sec.innerHTML = `
-        <div class="space-y-3">
-          <div class="royal-card rounded-2xl p-4 text-center space-y-2">
-            <div class="relative inline-block mx-auto">
-              ${renderAvatarCircleHTML(u, 'w-16 h-16 mx-auto', 'text-3xl')}
-              <button type="button" onclick="triggerStudioPhotoPicker()" title="تغيير الصورة من الاستوديو" class="absolute -bottom-1 -left-1 w-7 h-7 rounded-full gold-gradient text-[#1A0833] text-xs font-black flex items-center justify-center shadow">📷</button>
-            </div>
-            <input id="p-photo-input" type="file" accept="image/*" onchange="handleStudioPhotoChange(event)" class="hidden" />
-            <h3 class="text-base font-black text-white">${esc(u.name)}</h3>
-            <p class="text-[11px] text-[#FFD700] font-bold">ID: ${esc(u.id || '---')}</p>
-            <p class="text-[11px] text-purple-200/80">${esc(u.bio || 'أهلاً بك في حكاوي كوين ✨')}</p>
-            <div class="flex items-center justify-center gap-2 pt-1">
-              <span class="text-xs font-black text-[#FFD700]">🪙 ${Number(u.coins || 0).toLocaleString()} كوينز</span>
-              <button type="button" onclick="openGooglePlayTopup()" class="px-2.5 py-1 rounded-xl gold-gradient text-[#1A0833] text-[10px] font-black">شحن Google Play</button>
-            </div>
-            <p class="text-[10px] text-purple-300">50,000 كوينز = $2 (100 جنيه) • $1 = 50 جنيه</p>
-
-            <div class="grid grid-cols-2 gap-2 pt-2">
-              <div class="bg-black/30 border border-[#FFD700]/25 rounded-2xl p-2.5">
-                <div class="text-sm font-black text-[#FFD700]">${Number(u.commentsCount || 0).toLocaleString()}</div>
-                <div class="text-[10px] text-purple-200">💬 عدد الكومنتات</div>
-              </div>
-              <div class="bg-black/30 border border-[#FFD700]/25 rounded-2xl p-2.5">
-                <div class="text-sm font-black text-[#FFD700]">${Number(u.giftsCount || 0).toLocaleString()}</div>
-                <div class="text-[10px] text-purple-200">🎁 عدد الهدايا</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="royal-card rounded-2xl p-3 space-y-2.5">
-            <div class="flex items-center justify-between">
-              <h4 class="text-xs font-black text-[#FFD700]">✏️ تعديل الحساب والصورة</h4>
-              <div class="flex items-center gap-1.5">
-                <button type="button" onclick="triggerStudioPhotoPicker()" class="px-2.5 py-1 rounded-xl bg-[#2C0D54] border border-[#FFD700]/45 text-[#FFD700] text-[10px] font-black">🖼️ من الاستوديو</button>
-                ${u.photo ? `<button type="button" onclick="clearStudioPhoto()" class="px-2 py-1 rounded-xl bg-red-500/20 text-red-200 text-[10px] font-bold">إزالة الصورة</button>` : ''}
-              </div>
-            </div>
-            <div class="grid grid-cols-8 gap-1">
-              ${AVATARS.map(function (a) {
-                return `<button type="button" onclick="setProfAv('${a}')" class="py-1.5 rounded-xl border text-base ${!u.photo && u.av === a ? 'border-[#FFD700] bg-[#33105E]' : 'border-purple-500/25 bg-[#1B0736]'}">${a}</button>`;
-              }).join('')}
-            </div>
-            <input id="p-name" type="text" value="${esc(u.name)}" placeholder="الاسم..." class="w-full bg-[#16062C] border border-[#F5B82E]/35 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-            <input id="p-bio" type="text" value="${esc(u.bio || '')}" placeholder="النبذة..." class="w-full bg-[#16062C] border border-[#F5B82E]/35 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-            <button type="button" onclick="saveProf()" class="w-full py-2 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">💾 حفظ البيانات</button>
-          </div>
-
-          <div class="royal-card rounded-2xl p-3 space-y-2">
-            <div class="flex items-center justify-between">
-              <h4 class="text-xs font-black text-[#FFD700]">👥 أعضاء ومستخدمون (حظر / إبلاغ)</h4>
-              <span class="text-[10px] text-purple-300">اضغط على أي مستخدم</span>
-            </div>
-            <div class="space-y-1.5">
-              ${SAMPLE_USERS.map(function (item) {
-                var isBlocked = window.isUserBlocked(item.id);
-                return `
-                  <div onclick="openOtherUserById('${esc(item.id)}')" class="p-2 rounded-xl bg-[#190633] border border-purple-500/25 flex items-center justify-between cursor-pointer active:scale-[0.99]">
-                    <div class="flex items-center gap-2 min-w-0">
-                      <span class="text-xl">${esc(item.av)}</span>
-                      <div class="min-w-0">
-                        <div class="text-xs font-black text-white truncate">${esc(item.name)}</div>
-                        <div class="text-[9px] text-purple-300 truncate">💬 ${item.commentsCount} • 🎁 ${item.giftsCount}</div>
-                      </div>
-                    </div>
-                    <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${isBlocked ? 'bg-red-600/30 text-red-200 border border-red-400/40' : 'bg-white/10 text-[#FFD700]'}">
-                      ${isBlocked ? '🚫 محظور' : 'حظر / إبلاغ'}
-                    </span>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          </div>
-
-          ${blockedUsers.length ? `
-            <div class="royal-card rounded-2xl p-3 space-y-2">
-              <h4 class="text-xs font-black text-red-300">🚫 قائمة المحظورين (${blockedUsers.length})</h4>
-              <div class="space-y-1.5">
-                ${blockedUsers.map(function (b) {
-                  return `
-                    <div class="p-2 rounded-xl bg-red-950/35 border border-red-400/25 flex items-center justify-between">
-                      <span class="text-xs font-bold text-white">${esc(b.av || '👤')} ${esc(b.name)}</span>
-                      <button type="button" onclick="unblockUserById('${esc(b.id)}')" class="px-2.5 py-1 rounded-lg bg-white/10 text-[10px] font-black text-[#FFD700]">فك الحظر</button>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-          ` : ''}
-        </div>
-      `;
-    } catch (e) {
-      console.error('initProfile:', e);
-    }
-  };
-
-  window.setProfAv = function (a) {
-    var u = getUser();
-    u.av = a;
-    u.photo = '';
-    saveProfileLocal();
-    syncCurrentUserToFirestore();
-    window.initProfile();
-  };
-
-  window.saveProf = function () {
-    var u = getUser();
-    var n = document.getElementById('p-name');
-    var b = document.getElementById('p-bio');
-    if (n && n.value.trim()) u.name = n.value.trim();
-    if (b) u.bio = b.value.trim();
-    saveProfileLocal();
-    syncCurrentUserToFirestore();
-    if (typeof window.syncUserUI === 'function') window.syncUserUI();
-    window.initProfile();
-    alert('تم حفظ البيانات ✅');
-  };
-
-  initFirestore();
-  var initU = getUser();
-  if (initU && initU.id) {
-    lastBoundUserId = initU.id;
-    loadProfileLocalForUser(initU.id);
-    loadCurrentUserFromFirestore(initU.id);
-  }
-  window.initProfile();
-  document.addEventListener('DOMContentLoaded', window.initProfile);
-  setTimeout(window.initProfile, 250);
-  setTimeout(window.initProfile, 800);
-})();
+    var comEl = document
