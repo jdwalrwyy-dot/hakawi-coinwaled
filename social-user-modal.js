@@ -1,5 +1,7 @@
 (function () {
   var SOCIAL_STATE_KEY = 'hikawi_social_relations_v1';
+  var BLOCKED_PREFIX = 'hikawi_queen_blocked_v2_';
+  var REPORTS_KEY = 'hikawi_queen_reports_v1';
   var FIREBASE_CFG = {
     apiKey: "AIzaSyD-gSaq6GIuHeVUO-ZVLT3qBO-zPMouRtU",
     authDomain: "waled-8d03c.firebaseapp.com",
@@ -386,6 +388,8 @@
     }
     if (typeof window.openPrivateChat === 'function') {
       window.openPrivateChat(target.id, target.name, target.av);
+    } else if (typeof window.openDirectChat === 'function') {
+      window.openDirectChat('dm_' + target.id);
     } else {
       alert('💬 فتح الرسائل الخاصة مع ' + target.name + ' (ID: ' + target.id + ')');
     }
@@ -393,29 +397,63 @@
 
   window.blockInspectedFromCard = function () {
     if (!currentTarget) return;
-    if (typeof window.openOtherUserProfile === 'function' && typeof window.toggleBlockInspectedUser === 'function') {
-      window.openOtherUserProfile(currentTarget);
-      window.closeOtherUserModal();
-      window.toggleBlockInspectedUser();
-      window.closeInspectedUserCard();
-    } else {
-      alert('تم حظر ' + currentTarget.name + ' 🚫');
-      window.closeInspectedUserCard();
+    var target = currentTarget;
+    var myId = getActiveUserId();
+    try {
+      var raw = localStorage.getItem(BLOCKED_PREFIX + myId);
+      var list = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(list)) list = [];
+      if (!list.some(function (b) { return String(b.id) === String(target.id); })) {
+        list.unshift({
+          id: String(target.id),
+          name: target.name,
+          av: target.av || '👤',
+          blockedAt: new Date().toISOString()
+        });
+        localStorage.setItem(BLOCKED_PREFIX + myId, JSON.stringify(list));
+      }
+    } catch (e) {}
+    var database = getDb();
+    if (database && myId && myId !== 'guest_user') {
+      database.collection('users').doc(myId).set({
+        blockedIds: firebase.firestore.FieldValue.arrayUnion(String(target.id)),
+        updatedAt: Date.now()
+      }, { merge: true }).catch(function () {});
     }
+    window.closeInspectedUserCard();
+    alert('تم حظر ' + target.name + ' 🚫');
   };
 
   window.reportInspectedFromCard = function () {
     if (!currentTarget) return;
-    if (typeof window.openOtherUserProfile === 'function' && typeof window.openReportInspectedUser === 'function') {
-      var target = currentTarget;
-      window.closeInspectedUserCard();
-      window.openOtherUserProfile(target);
-      window.closeOtherUserModal();
-      window.openReportInspectedUser();
-    } else {
-      alert('تم فتح نموذج الإبلاغ عن ' + currentTarget.name + ' 🚩');
-      window.closeInspectedUserCard();
+    var target = currentTarget;
+    var reporter = window.currentUser || {};
+    var reason = prompt('اكتب سبب البلاغ عن ' + target.name + ':', 'محتوى غير لائق أو إزعاج');
+    if (reason === null) return;
+    var cleanReason = String(reason || '').trim() || 'سبب آخر';
+    var entry = {
+      id: 'rep_' + Date.now(),
+      kind: 'user',
+      targetName: target.name,
+      targetId: String(target.id),
+      reportedBy: reporter.name || 'عضو',
+      reportedById: String(reporter.id || ''),
+      reason: cleanReason,
+      createdAt: new Date().toISOString()
+    };
+    try {
+      var raw = localStorage.getItem(REPORTS_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(list)) list = [];
+      list.unshift(entry);
+      localStorage.setItem(REPORTS_KEY, JSON.stringify(list.slice(0, 50)));
+    } catch (e) {}
+    var database = getDb();
+    if (database) {
+      database.collection('reports').doc(entry.id).set(entry).catch(function () {});
     }
+    window.closeInspectedUserCard();
+    alert('تم إرسال البلاغ بنجاح ✅');
   };
 
   loadRelState();
