@@ -295,7 +295,7 @@
             '</div>' +
             '<button type="button" id="google-signin-btn" onclick="signInWithGoogleHikawi()" class="w-full py-2.5 px-4 rounded-xl bg-white text-[#1A0833] font-black text-xs flex items-center justify-center gap-2 shadow active:scale-95 transition">' +
               '<span>🔐</span>' +
-              <span>تسجيل الدخول بحساب جوجل</span>' +
+              '<span>تسجيل الدخول بحساب جوجل</span>' +
             '</button>';
           profileSec.prepend(gBox);
         }
@@ -310,4 +310,245 @@
                 '<span class="text-xl">👑</span>' +
                 '<span>لوحة تحكم الإدارة</span>' +
               '</span>' +
-              '<span class="text-xs bg-[#
+              '<span class="text-xs bg-[#1A0833]/15 px-2.5 py-1 rounded-xl">دخول ⚡</span>' +
+            '</a>';
+          var gEl = document.getElementById('google-login-box');
+          if (gEl && gEl.nextSibling) {
+            profileSec.insertBefore(aBox, gEl.nextSibling);
+          } else {
+            profileSec.appendChild(aBox);
+          }
+        }
+      }
+
+      function applyRoleAndGoogleUI(email) {
+        ensureProfileAdminElements();
+        var authEmail = (window.firebase && firebase.auth && firebase.auth().currentUser && firebase.auth().currentUser.email) || '';
+        var clean = normalizeEmail(email || authEmail || (window.currentUser && window.currentUser.email) || '');
+        var adminEntry = document.getElementById('admin-profile-entry');
+        var badge = document.getElementById('google-user-email-badge');
+        var btn = document.getElementById('google-signin-btn');
+
+        if (adminEntry) {
+          if (isAdminEmail(clean)) {
+            adminEntry.classList.remove('hidden');
+          } else {
+            adminEntry.classList.add('hidden');
+          }
+        }
+
+        if (badge) badge.innerText = clean ? clean : 'غير مسجل';
+        if (btn) {
+          btn.innerHTML = clean
+            ? '<span>✅</span><span>متصل بـ Google (' + clean + ')</span>'
+            : '<span>🔐</span><span>تسجيل الدخول بحساب جوجل</span>';
+        }
+        updateInitialAuthGate();
+      }
+
+      window.applyRoleAndGoogleUI = applyRoleAndGoogleUI;
+
+      function assignUserIdIfMissing(db, cleanEmail, displayName, photoURL, authUid) {
+        var accountId = buildUniqueAccountId(cleanEmail, authUid);
+        var prevId = String(window.currentUser.id || '');
+        if (prevId && prevId !== accountId) {
+          authoritativeCoins = 0;
+          window.currentUser.coins = 0;
+        }
+        window.currentUser.id = accountId;
+        window.currentUser.uid = String(authUid || '');
+        window.currentUser.name = displayName || window.currentUser.name || (cleanEmail ? cleanEmail.split('@')[0] : ('عضو ' + accountId));
+        window.currentUser.email = cleanEmail;
+        if (photoURL) window.currentUser.photoURL = photoURL;
+        window.saveUserState(true);
+
+        if (db) {
+          var docId = String(accountId);
+          db.collection('users').doc(docId).get().then(function (snap) {
+            var existing = snap && snap.exists ? (snap.data() || {}) : {};
+            var remoteCoins = (typeof existing.coins === 'number') ? Math.max(0, existing.coins) : authoritativeCoins;
+            authoritativeCoins = remoteCoins;
+            window.currentUser.coins = remoteCoins;
+            window.saveUserState(true);
+
+            db.collection('users').doc(docId).set({
+              id: docId,
+              uid: String(authUid || existing.uid || ''),
+              name: window.currentUser.name,
+              email: cleanEmail,
+              role: getFixedAdminId(cleanEmail) ? 'admin' : (existing.role || 'user'),
+              photoURL: photoURL || existing.photoURL || '',
+              coins: remoteCoins,
+              updatedAt: Date.now()
+            }, { merge: true }).catch(function () {});
+
+            window.syncUserUI();
+            if (typeof window.refreshHikawiCoinSync === 'function') {
+              window.refreshHikawiCoinSync();
+            }
+            if (typeof window.initProfile === 'function') {
+              window.initProfile();
+            }
+          }).catch(function () {
+            window.syncUserUI();
+          });
+        } else {
+          window.syncUserUI();
+        }
+      }
+
+      function buildGoogleProvider() {
+        var provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        return provider;
+      }
+
+      function handleGoogleAuthSuccess(gUser) {
+        if (!gUser) return;
+        var cleanEmail = normalizeEmail(gUser.email);
+        var db = firebase.firestore ? firebase.firestore() : null;
+        var statusEl = document.getElementById('welcome-login-status');
+        if (statusEl) statusEl.innerText = '✅ تم تسجيل الدخول بنجاح';
+        assignUserIdIfMissing(db, cleanEmail, gUser.displayName || '', gUser.photoURL || '', gUser.uid || '');
+      }
+
+      window.signInWithGoogleHikawi = function () {
+        if (!window.firebase || !firebase.auth) return alert('خدمة Firebase Auth غير متاحة حالياً');
+        var statusEl = document.getElementById('welcome-login-status');
+        if (statusEl) statusEl.innerText = '⏳ جاري تسجيل الدخول بحساب جوجل...';
+        var provider = buildGoogleProvider();
+
+        firebase.auth().signInWithPopup(provider).then(function (result) {
+          handleGoogleAuthSuccess(result && result.user);
+        }).catch(function (err) {
+          var code = (err && err.code) || '';
+          if (['auth/popup-blocked', 'auth/popup-closed-by-user', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].indexOf(code) !== -1) {
+            firebase.auth().signInWithRedirect(provider).catch(function () {});
+            return;
+          }
+          if (statusEl) statusEl.innerText = '❌ خطأ: اضغط للمحاولة مرة أخرى';
+        });
+      };
+
+      if (window.firebase && firebase.auth) {
+        firebase.auth().getRedirectResult().then(function (result) {
+          if (result && result.user) handleGoogleAuthSuccess(result.user);
+        }).catch(function () {});
+
+        firebase.auth().onAuthStateChanged(function (user) {
+          if (user && (user.email || user.uid)) {
+            var cleanEmail = normalizeEmail(user.email);
+            var db = firebase.firestore ? firebase.firestore() : null;
+            assignUserIdIfMissing(db, cleanEmail, user.displayName || window.currentUser.name || '', user.photoURL || '', user.uid || '');
+          } else {
+            applyRoleAndGoogleUI(window.currentUser.email || '');
+          }
+        });
+      }
+
+      (function syncFirestoreUserCoins() {
+        if (!window.firebase || !firebase.firestore) return;
+        var db = firebase.firestore();
+        var unsubscribeUserDoc = null;
+
+        function attachUserCoinListener() {
+          if (typeof unsubscribeUserDoc === 'function') {
+            try { unsubscribeUserDoc(); } catch (e) {}
+            unsubscribeUserDoc = null;
+          }
+          var uid = String((window.currentUser && window.currentUser.id) || '').trim();
+          if (!uid) return;
+
+          unsubscribeUserDoc = db.collection('users').doc(uid).onSnapshot(function (doc) {
+            if (!doc.exists) return;
+            var data = doc.data() || {};
+            if (typeof data.coins === 'number') {
+              authoritativeCoins = Math.max(0, data.coins);
+              window.currentUser.coins = authoritativeCoins;
+              try { localStorage.setItem(USER_KEY, JSON.stringify(window.currentUser)); } catch (e) {}
+              forceUpdateCoinDisplay();
+            }
+            if (data.email && !window.currentUser.email) {
+              window.currentUser.email = normalizeEmail(data.email);
+            }
+            if (data.role) window.currentUser.role = data.role;
+            applyRoleAndGoogleUI(window.currentUser.email || '');
+          }, function () {});
+        }
+
+        window.addEventListener('DOMContentLoaded', function () {
+          setTimeout(attachUserCoinListener, 300);
+        });
+        window.refreshHikawiCoinSync = attachUserCoinListener;
+        setInterval(forceUpdateCoinDisplay, 1000);
+      })();
+
+      var SECTION_INITS = {
+        rooms: 'initRooms',
+        live: 'initLive',
+        moments: 'initMoments',
+        games: 'initGames',
+        messages: 'initMessages',
+        profile: 'initProfile'
+      };
+
+      window.switchTab = function (tabName, btnEl) {
+        document.querySelectorAll('.tab-sec').forEach(function (sec) {
+          sec.classList.add('hidden');
+        });
+        var targetSec = document.getElementById('tab-' + tabName);
+        if (targetSec) targetSec.classList.remove('hidden');
+
+        document.querySelectorAll('.nav-b').forEach(function (b) {
+          b.classList.remove('text-[#FFD700]');
+          b.classList.add('text-purple-300');
+        });
+        var activeBtn = btnEl || document.querySelector('.nav-b[data-tab="' + tabName + '"]');
+        if (activeBtn) {
+          activeBtn.classList.remove('text-purple-300');
+          activeBtn.classList.add('text-[#FFD700]');
+        }
+
+        var fnName = SECTION_INITS[tabName];
+        if (fnName && typeof window[fnName] === 'function') {
+          try { window[fnName](); } catch (err) {}
+        }
+        if (tabName === 'profile') {
+          applyRoleAndGoogleUI(window.currentUser.email || '');
+        }
+      };
+
+      var MODULE_SCRIPTS = [
+        'app.js',
+        'social-user-modal.js',
+        'rooms/rooms.js',
+        'live/live.js',
+        'moments/moments.js',
+        'games/games.js',
+        'messages/messages.js',
+        'profile/profile.js'
+      ];
+
+      MODULE_SCRIPTS.forEach(function (path) {
+        var s = document.createElement('script');
+        s.src = path + '?' + cacheBust;
+        s.async = false;
+        s.onerror = function () {};
+        document.body.appendChild(s);
+      });
+
+      window.addEventListener('DOMContentLoaded', function () {
+        ensureProfileAdminElements();
+        window.syncUserUI();
+        Object.keys(SECTION_INITS).forEach(function (key) {
+          var fn = window[SECTION_INITS[key]];
+          if (typeof fn === 'function') {
+            try { fn(); } catch (e) {}
+          }
+        });
+        applyRoleAndGoogleUI(window.currentUser.email || '');
+      });
+    })();
+  </script>
+</body>
+</html>
