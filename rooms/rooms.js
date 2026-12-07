@@ -27,6 +27,7 @@
   var unsubVoiceMembers = null;
   var unsubVoiceSignals = null;
   var activeSpeakersMap = {};
+  var roomMembersMap = {};
 
   var myPeerId = (window.currentUser && window.currentUser.id)
     ? String(window.currentUser.id) + '_' + Math.random().toString(36).slice(2, 6)
@@ -70,9 +71,17 @@
     return db;
   }
 
-  function updatePresenceSafe(roomId, roomTitle) {
+  function escHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function updatePresenceSafe(roomId, roomTitle, isSpeaking) {
     if (typeof window.setHikawiUserRoomPresence === 'function') {
-      window.setHikawiUserRoomPresence(roomId, roomTitle);
+      window.setHikawiUserRoomPresence(roomId, roomTitle, isSpeaking);
       return;
     }
     var uid = String((window.currentUser && window.currentUser.id) || '').trim();
@@ -82,7 +91,22 @@
     database.collection('users').doc(uid).set({
       currentRoomId: cleanId || null,
       currentRoomTitle: cleanId ? (roomTitle || ('غرفة ' + cleanId)) : '',
+      isSpeaking: cleanId ? Boolean(isSpeaking) : false,
       roomUpdatedAt: Date.now()
+    }, { merge: true }).catch(function () {});
+  }
+
+  function updateSpeakingSafe(isSpeaking) {
+    if (typeof window.setHikawiUserSpeakingState === 'function') {
+      window.setHikawiUserSpeakingState(Boolean(isSpeaking));
+      return;
+    }
+    var uid = String((window.currentUser && window.currentUser.id) || '').trim();
+    var database = initFirestore();
+    if (!uid || !database) return;
+    database.collection('users').doc(uid).set({
+      isSpeaking: Boolean(isSpeaking),
+      speakingUpdatedAt: Date.now()
     }, { merge: true }).catch(function () {});
   }
 
@@ -230,21 +254,75 @@
     return roomsState.find(function (r) { return Number(r.id) === Number(activeRoomId); }) || null;
   }
 
+  window.openRoomUserCardById = function (userId) {
+    var uid = String(userId || '').trim();
+    if (!uid || typeof window.openInspectedUserCard !== 'function') return;
+    var room = getActiveRoom();
+    var m = roomMembersMap[uid] || {};
+    var isHost = Boolean(room && room.host && String(room.host.id) === uid);
+
+    window.openInspectedUserCard({
+      id: uid,
+      name: m.name || (isHost ? room.host.name : ('عضو ' + uid)),
+      av: m.av || (isHost ? room.host.av : '👤'),
+      bio: m.bio || (isHost ? (room.host.bio || 'مضيف الغرفة') : 'عضو متواجد في الغرفة'),
+      currentRoomId: room ? String(room.id) : '',
+      currentRoomTitle: room ? (room.title || ('غرفة ' + room.id)) : '',
+      isSpeaking: Boolean(m.speaking)
+    });
+  };
+
   window.inspectRoomHost = function (roomId) {
     var room = roomsState.find(function (r) { return Number(r.id) === Number(roomId); });
     if (!room || !room.host) return;
+    var hostId = String(room.host.id || room.id);
+    var m = roomMembersMap[hostId] || {};
     var hostObj = {
-      id: room.host.id || String(room.id),
+      id: hostId,
       name: room.host.name || 'مضيف الغرفة',
       av: room.host.av || '👑',
       bio: room.host.bio || ('مضيف غرفة ' + (room.title || '')),
       currentRoomId: String(room.id),
-      currentRoomTitle: room.title || ('غرفة ' + room.id)
+      currentRoomTitle: room.title || ('غرفة ' + room.id),
+      isSpeaking: Boolean(m.speaking)
     };
     if (typeof window.openInspectedUserCard === 'function') {
       window.openInspectedUserCard(hostObj);
     }
   };
+
+  function renderRoomMembersList() {
+    var box = document.getElementById('room-members-list');
+    if (!box) return;
+
+    var ids = Object.keys(roomMembersMap);
+    var room = getActiveRoom();
+    if (!ids.length && room && room.host && room.host.id) {
+      ids = [String(room.host.id)];
+    }
+
+    if (!ids.length) {
+      box.innerHTML = '<div class="text-[11px] text-purple-300/75">لا يوجد أعضاء ظاهرون في الغرفة حالياً</div>';
+      return;
+    }
+
+    box.innerHTML = ids.map(function (uid) {
+      var m = roomMembersMap[uid] || {};
+      var isHost = Boolean(room && room.host && String(room.host.id) === String(uid));
+      var name = m.name || (isHost ? room.host.name : ('عضو ' + uid));
+      var av = m.av || (isHost ? room.host.av : '👤');
+      var speaking = Boolean(m.speaking);
+
+      return '<button type="button" onclick="openRoomUserCardById(\'' + escHtml(uid) + '\')" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-[11px] font-bold transition ' +
+        (speaking
+          ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+          : 'bg-[#240944] border-[#FFD700]/35 text-white hover:border-[#FFD700]') + '">' +
+        '<span>' + escHtml(av) + '</span>' +
+        '<span class="truncate max-w-[90px]">' + escHtml(name) + '</span>' +
+        '<span class="text-[10px]">' + (speaking ? '🎙️' : '🎧') + '</span>' +
+      '</button>';
+    }).join('');
+  }
 
   function renderRoomsGrid() {
     var grid = document.getElementById('rooms-grid');
@@ -498,11 +576,11 @@
     if (statusEl) {
       var speakersCount = Object.keys(activeSpeakersMap).filter(function (k) { return activeSpeakersMap[k]; }).length;
       if (micEnabled) {
-        statusEl.innerText = '🎙️ المايك شغال — تكلم الآن ليسمعك الطرف الآخر';
+        statusEl.innerText = '🎙️ متحدث الآن — تكلم ليسمعك الطرف الآخر';
       } else if (speakersCount > 0) {
-        statusEl.innerText = '🔊 في حد فاتح المايك دلوقتي — اسمع بوضوح';
+        statusEl.innerText = '🔊 يوجد متحدث بالغرفة — أنت مستمع الآن';
       } else {
-        statusEl.innerText = speakerMuted ? '🔇 الصوت مكتوم لديك' : '🎧 متصل بالغرفة — اضغط «افتح المايك» للتحدث';
+        statusEl.innerText = speakerMuted ? '🔇 الصوت مكتوم لديك' : '🎧 مستمع بالغرفة — اضغط «افتح المايك» للتحدث';
       }
     }
   }
@@ -623,6 +701,15 @@
         localStream = stream;
         micEnabled = true;
 
+        var uid = String((window.currentUser && window.currentUser.id) || myPeerId);
+        roomMembersMap[uid] = Object.assign({}, roomMembersMap[uid] || {
+          id: uid,
+          name: (window.currentUser && window.currentUser.name) || 'عضو',
+          av: (window.currentUser && window.currentUser.av) || '👑'
+        }, { speaking: true });
+        renderRoomMembersList();
+        updateSpeakingSafe(true);
+
         Object.keys(peerConnections).forEach(function (pid) {
           var pc = peerConnections[pid];
           var senders = pc.getSenders ? pc.getSenders() : [];
@@ -658,6 +745,13 @@
       track.enabled = micEnabled;
     });
 
+    var uid = String((window.currentUser && window.currentUser.id) || myPeerId);
+    if (roomMembersMap[uid]) {
+      roomMembersMap[uid].speaking = micEnabled;
+      renderRoomMembersList();
+    }
+    updateSpeakingSafe(micEnabled);
+
     database.collection('rooms').doc(String(activeVoiceRoomId))
       .collection('voice_members').doc(myPeerId).set({
         speaking: micEnabled,
@@ -690,24 +784,62 @@
     window.leaveRoomVoice();
     activeVoiceRoomId = cleanId;
     activeSpeakersMap = {};
+    roomMembersMap = {};
+
+    var myUserId = String((window.currentUser && window.currentUser.id) || myPeerId);
+    roomMembersMap[myUserId] = {
+      id: myUserId,
+      name: (window.currentUser && window.currentUser.name) || 'عضو',
+      av: (window.currentUser && window.currentUser.av) || '👑',
+      bio: (window.currentUser && window.currentUser.bio) || 'عضو في حكاوي كوين ✨',
+      speaking: false
+    };
+    renderRoomMembersList();
     updateVoiceBarUI();
 
     var roomRef = database.collection('rooms').doc(cleanId);
     roomRef.collection('voice_members').doc(myPeerId).set({
       peerId: myPeerId,
-      userId: (window.currentUser && window.currentUser.id) || '',
+      userId: myUserId,
       name: (window.currentUser && window.currentUser.name) || 'عضو',
+      av: (window.currentUser && window.currentUser.av) || '👑',
       speaking: false,
       joinedAt: Date.now()
     }).catch(function () {});
 
     unsubVoiceMembers = roomRef.collection('voice_members').onSnapshot(function (snap) {
       var nextSpeakers = {};
+      var nextMembers = {};
+
+      var room = getActiveRoom();
+      if (room && room.host && room.host.id) {
+        var hid = String(room.host.id);
+        nextMembers[hid] = {
+          id: hid,
+          name: room.host.name || 'مضيف الغرفة',
+          av: room.host.av || '👑',
+          bio: room.host.bio || 'مضيف الغرفة',
+          speaking: false
+        };
+      }
+
       snap.forEach(function (doc) {
         var d = doc.data() || {};
         if (d.speaking) nextSpeakers[doc.id] = true;
+        var memberKey = String(d.userId || doc.id);
+        var prevM = nextMembers[memberKey] || {};
+        nextMembers[memberKey] = {
+          id: memberKey,
+          name: d.name || prevM.name || ('عضو ' + memberKey),
+          av: d.av || prevM.av || '👤',
+          bio: d.bio || prevM.bio || 'عضو متواجد في الغرفة',
+          speaking: Boolean(prevM.speaking || d.speaking)
+        };
       });
+
       activeSpeakersMap = nextSpeakers;
+      roomMembersMap = nextMembers;
+      renderRoomMembersList();
       updateVoiceBarUI();
 
       snap.docChanges().forEach(function (change) {
@@ -766,6 +898,7 @@
   }
 
   window.leaveRoomVoice = function () {
+    updateSpeakingSafe(false);
     if (typeof unsubVoiceMembers === 'function') { try { unsubVoiceMembers(); } catch (e) {} unsubVoiceMembers = null; }
     if (typeof unsubVoiceSignals === 'function') { try { unsubVoiceSignals(); } catch (e) {} unsubVoiceSignals = null; }
 
@@ -798,7 +931,7 @@
     renderedMessageIds = {};
     seenGiftIds = {};
 
-    updatePresenceSafe(room.id, room.title || ('غرفة ' + room.id));
+    updatePresenceSafe(room.id, room.title || ('غرفة ' + room.id), false);
 
     if (typeof activeRoomUnsubscribe === 'function') { try { activeRoomUnsubscribe(); } catch (e) {} }
     if (typeof messagesUnsubscribe === 'function') { try { messagesUnsubscribe(); } catch (e) {} }
@@ -845,6 +978,11 @@
             '<button type="button" onclick="openRoomGiftModal(' + room.id + ')" class="px-3 py-1.5 rounded-xl gold-gradient text-[#1A0833] text-xs font-black shrink-0">🎁 هدية</button>' +
           '</div>' +
 
+          '<div class="bg-black/30 border border-purple-500/25 rounded-2xl p-2.5 space-y-1.5">' +
+            '<div class="text-[11px] font-black text-[#FFD700]">👥 المتواجدون في الغرفة (اضغط لفتح البطاقة)</div>' +
+            '<div id="room-members-list" class="flex flex-wrap gap-1.5"></div>' +
+          '</div>' +
+
           '<div class="grid grid-cols-5 gap-2">' + micsHtml + '</div>' +
 
           '<div id="room-chat-list" class="space-y-1.5 max-h-48 overflow-y-auto bg-black/25 rounded-2xl p-2.5 border border-white/10"></div>' +
@@ -875,11 +1013,12 @@
   };
 
   window.closeRoomModal = function () {
-    updatePresenceSafe('');
+    updatePresenceSafe('', '', false);
     window.leaveRoomVoice();
     if (typeof activeRoomUnsubscribe === 'function') { try { activeRoomUnsubscribe(); } catch (e) {} activeRoomUnsubscribe = null; }
     if (typeof messagesUnsubscribe === 'function') { try { messagesUnsubscribe(); } catch (e) {} messagesUnsubscribe = null; }
     activeRoomId = null;
+    roomMembersMap = {};
     var modalBox = document.getElementById('modals-container');
     if (modalBox) modalBox.innerHTML = '';
   };
@@ -980,7 +1119,7 @@
   };
 
   window.addEventListener('beforeunload', function () {
-    updatePresenceSafe('');
+    updatePresenceSafe('', '', false);
     window.leaveRoomVoice();
   });
 
