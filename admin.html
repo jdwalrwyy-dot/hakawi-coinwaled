@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <title>لوحة تحكم الإدارة - حكاوي كوين 👑</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -35,10 +36,10 @@
       <h1 class="text-xl font-black text-[#FFD700]">لوحة تحكم حكاوي كوين</h1>
       <p class="text-xs text-purple-200">مخفية ومقصورة على حسابات الإدارة المعتمدة فقط</p>
 
-      <input id="admin-email-inp" type="email" placeholder="البريد الإلكتروني للأدمن..." class="w-full bg-[#140426] border border-[#FFD700]/40 rounded-xl px-4 py-2.5 text-center text-sm text-white outline-none" />
+      <input id="admin-email-inp" type="email" value="jdwalrwyy@gmail.com" placeholder="البريد الإلكتروني للأدمن..." class="w-full bg-[#140426] border border-[#FFD700]/40 rounded-xl px-4 py-2.5 text-center text-sm text-white outline-none" />
       <input id="admin-pass-inp" type="password" placeholder="كلمة مرور الإدارة (اختياري للإيميل المعتمد)..." class="w-full bg-[#140426] border border-[#FFD700]/40 rounded-xl px-4 py-2.5 text-center text-sm text-white outline-none" />
 
-      <button type="button" onclick="checkAdminLogin()" class="w-full py-2.5 rounded-xl gold-gradient text-[#1A0833] font-black text-sm shadow-lg">دخول لوحة التحكم 🚀</button>
+      <button id="admin-login-btn" type="button" onclick="checkAdminLogin()" class="w-full py-3 rounded-xl gold-gradient text-[#1A0833] font-black text-sm shadow-lg active:scale-95 transition">دخول لوحة التحكم 🚀</button>
       <p id="login-err" class="hidden text-xs text-red-400 font-bold">غير مصرح بهذا الحساب ❌</p>
     </div>
   </div>
@@ -132,71 +133,13 @@
       <button type="button" id="tab-btn-broadcast" onclick="switchAdminTab('broadcast')" class="py-2 px-1 rounded-xl text-[11px] font-black text-purple-200">📢 رسالة إدارية</button>
     </div>
 
-    <!-- 1. قسم الغرف والمطرودين + الدخول للغرف المغلقة -->
+    <!-- 1. قسم الغرف -->
     <div id="sec-admin-rooms" class="space-y-3">
       <div id="admin-rooms-list" class="space-y-2.5"></div>
     </div>
 
-    <!-- 2. قسم طلبات الوكلاء (قبول / رفض) -->
+    <!-- 2. قسم طلبات الوكلاء -->
     <div id="sec-admin-requests" class="hidden space-y-3">
       <div class="royal-card rounded-2xl p-3 flex items-center justify-between">
         <span class="text-xs font-black text-[#FFD700]">📋 طلبات الانضمام كوكيل معتمد</span>
-        <span class="text-[10px] text-purple-300">القبول يُنشئ وكالة ويرقّي الحساب فوراً</span>
-      </div>
-      <div id="admin-requests-list" class="space-y-2.5"></div>
-    </div>
-
-    <!-- 3. قسم الوكالات والمضيفين (تعيين مضيف / تنزيل مضيف) -->
-    <div id="sec-admin-agencies" class="hidden space-y-3">
-      <div class="royal-card rounded-2xl p-4 space-y-2.5 border border-[#FFD700]/35">
-        <h3 class="text-xs font-black text-[#FFD700]">➕ إضافة / تعيين مضيف في وكالة</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <select id="assign-agency-sel" class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none"></select>
-          <input id="assign-host-name" type="text" placeholder="اسم المضيف..." class="bg-[#140426] border border-purple-500/35 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-          <input id="assign-host-email" type="email" placeholder="إيميل المضيف..." class="bg-[#140426] border border-purple-500/35 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-        </div>
-        <button type="button" onclick="assignHostToAgency()" class="w-full py-2 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">تثبيت المضيف في الوكالة ✅</button>
-      </div>
-
-      <div id="admin-agencies-list" class="space-y-2.5"></div>
-    </div>
-
-    <!-- 4. قسم إدارة المستخدمين والكوينز -->
-    <div id="sec-admin-users" class="hidden space-y-3">
-      <div class="royal-card rounded-2xl p-4 space-y-2.5 border border-[#FFD700]/40">
-        <h3 class="text-xs font-black text-[#FFD700]">🪙 شحن أو خصم كوينز مخصص لأي مستخدم</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <input id="coin-target-inp" type="text" placeholder="ID المستخدم أو الإيميل..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-          <input id="coin-amount-inp" type="number" min="1" placeholder="عدد الكوينز (مثلاً 5000)..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-          <div class="grid grid-cols-2 gap-1.5">
-            <button type="button" onclick="customCoinAction(1)" class="py-2 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">➕ إضافة</button>
-            <button type="button" onclick="customCoinAction(-1)" class="py-2 rounded-xl bg-red-600/85 text-white text-xs font-black">➖ خصم</button>
-          </div>
-        </div>
-        <p id="coin-status-msg" class="text-[11px] text-emerald-300 font-bold hidden"></p>
-      </div>
-
-      <div class="royal-card rounded-2xl p-3">
-        <input id="admin-user-search" oninput="renderUsersAdmin()" type="text" placeholder="🔍 ابحث بالاسم أو الإيميل أو ID المستخدم..." class="w-full bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3.5 py-2 text-xs text-white outline-none" />
-      </div>
-
-      <div id="admin-users-list" class="space-y-2.5"></div>
-    </div>
-
-    <!-- 5. قسم البلاغات -->
-    <div id="sec-admin-reports" class="hidden space-y-3">
-      <div id="admin-reports-list" class="space-y-2.5"></div>
-    </div>
-
-    <!-- 6. قسم الرسائل الإدارية -->
-    <div id="sec-admin-broadcast" class="hidden royal-card rounded-2xl p-4 space-y-3">
-      <h3 class="text-sm font-black text-[#FFD700]">📢 إرسال تنبيه إداري داخل غرفة</h3>
-      <div>
-        <label class="block text-xs text-purple-200 mb-1">اختر الغرفة:</label>
-        <select id="broadcast-room-sel" class="w-full bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none"></select>
-      </div>
-      <div>
-        <label class="block text-xs text-purple-200 mb-1">نص الرسالة الإدارية:</label>
-        <input id="broadcast-msg-inp" type="text" placeholder="اكتب رسالتك الإدارية للغرفة..." class="w-full bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-      </div>
-      <button type="button" onclick="sendAdmin
+        <span class="text-[10px]
