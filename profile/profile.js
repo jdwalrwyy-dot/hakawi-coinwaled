@@ -1,13 +1,13 @@
 (function () {
   var AVATARS = ['👑', '🦁', '🦅', '👸', '💎', '🔥', '🎙️', '🌟'];
-  var BLOCKED_KEY = 'hikawi_queen_blocked_v1';
+  var BLOCKED_PREFIX = 'hikawi_queen_blocked_v2_';
   var REPORTS_KEY = 'hikawi_queen_reports_v1';
-  var STATS_KEY = 'hikawi_queen_user_stats_v1';
+  var STATS_PREFIX = 'hikawi_queen_stats_v2_';
   var PURCHASE_LOG_KEY = 'hikawi_queen_gp_purchases_v1';
   var USD_RATE = 50;
 
   var FIREBASE_CONFIG = {
-    apiKey: "AIzaSyD-gSaq6GTuHeVUO-ZVLT3q8O-zPMouRtU",
+    apiKey: "AIzaSyD-gSaq6GTuHeVUO-ZVLT3qBO-zPMouRtU",
     authDomain: "waled-8d03c.firebaseapp.com",
     projectId: "waled-8d03c",
     storageBucket: "waled-8d03c.firebasestorage.app",
@@ -16,7 +16,6 @@
     measurementId: "G-W1F3F7T39J"
   };
 
-  // التسعير المعتمد: الدولار = 50 جنيه، والـ 50,000 كوينز = 2 دولار (100 جنيه)
   var PLAY_COIN_PACKS = [
     { sku: 'coins_25000', coins: 25000, usd: 1, egp: 50, label: '25,000 كوينز — $1 (50 ج)' },
     { sku: 'coins_50000', coins: 50000, usd: 2, egp: 100, label: '50,000 كوينز — $2 (100 ج)' },
@@ -46,6 +45,7 @@
   var blockedUsers = [];
   var userStats = { commentsCount: 0, giftsCount: 0 };
   var processedPurchaseTokens = {};
+  var lastBoundUserId = '';
 
   function initFirestore() {
     if (db) return db;
@@ -71,34 +71,49 @@
   }
 
   function getUser() {
-    if (window.currentUser && window.currentUser.name) {
+    if (window.currentUser && window.currentUser.id) {
+      window.currentUser.id = String(window.currentUser.id).trim();
+      if (!window.currentUser.name) window.currentUser.name = 'عضو ' + window.currentUser.id;
       if (typeof window.currentUser.commentsCount !== 'number') {
-        window.currentUser.commentsCount = userStats.commentsCount || 0;
+        window.currentUser.commentsCount = Number(userStats.commentsCount || 0);
       }
       if (typeof window.currentUser.giftsCount !== 'number') {
-        window.currentUser.giftsCount = userStats.giftsCount || 0;
+        window.currentUser.giftsCount = Number(userStats.giftsCount || 0);
       }
       if (typeof window.currentUser.coins !== 'number') {
         window.currentUser.coins = 0;
       }
       return window.currentUser;
     }
-    window.currentUser = {
-      id: '809764',
-      name: 'وليد',
+
+    try {
+      var raw = JSON.parse(localStorage.getItem('hikawi_queen_user_v1') || 'null');
+      if (raw && raw.id) {
+        raw.id = String(raw.id).trim();
+        window.currentUser = raw;
+        return window.currentUser;
+      }
+    } catch (e) {}
+
+    return {
+      id: '',
+      name: 'جاري التحميل...',
       av: '👑',
       photo: '',
       coins: 0,
-      bio: 'ملك حكاوي كوين 👑',
-      commentsCount: userStats.commentsCount || 0,
-      giftsCount: userStats.giftsCount || 0
+      bio: 'أهلاً بك في حكاوي كوين ✨',
+      commentsCount: 0,
+      giftsCount: 0
     };
-    return window.currentUser;
   }
 
-  function loadProfileLocal() {
+  function loadProfileLocalForUser(uid) {
+    blockedUsers = [];
+    userStats = { commentsCount: 0, giftsCount: 0 };
+    if (!uid) return;
+
     try {
-      var rawB = localStorage.getItem(BLOCKED_KEY);
+      var rawB = localStorage.getItem(BLOCKED_PREFIX + uid);
       if (rawB) {
         var pb = JSON.parse(rawB);
         if (Array.isArray(pb)) blockedUsers = pb;
@@ -106,7 +121,7 @@
     } catch (e) {}
 
     try {
-      var rawS = localStorage.getItem(STATS_KEY);
+      var rawS = localStorage.getItem(STATS_PREFIX + uid);
       if (rawS) {
         var ps = JSON.parse(rawS);
         if (ps && typeof ps === 'object') {
@@ -127,20 +142,26 @@
     } catch (e) {}
 
     var u = getUser();
-    u.commentsCount = Math.max(Number(u.commentsCount || 0), userStats.commentsCount);
-    u.giftsCount = Math.max(Number(u.giftsCount || 0), userStats.giftsCount);
-    userStats.commentsCount = u.commentsCount;
-    userStats.giftsCount = u.giftsCount;
+    if (u.id === uid) {
+      u.commentsCount = Math.max(Number(u.commentsCount || 0), userStats.commentsCount);
+      u.giftsCount = Math.max(Number(u.giftsCount || 0), userStats.giftsCount);
+      userStats.commentsCount = u.commentsCount;
+      userStats.giftsCount = u.giftsCount;
+    }
   }
 
   function saveProfileLocal() {
+    var u = getUser();
+    var uid = u.id;
     try {
-      localStorage.setItem(BLOCKED_KEY, JSON.stringify(blockedUsers));
-      localStorage.setItem(STATS_KEY, JSON.stringify(userStats));
+      if (uid) {
+        localStorage.setItem(BLOCKED_PREFIX + uid, JSON.stringify(blockedUsers));
+        localStorage.setItem(STATS_PREFIX + uid, JSON.stringify(userStats));
+      }
       localStorage.setItem(PURCHASE_LOG_KEY, JSON.stringify(processedPurchaseTokens));
     } catch (e) {}
-    if (typeof window.saveUserState === 'function') {
-      window.saveUserState();
+    if (typeof window.saveUserState === 'function' && uid) {
+      window.saveUserState(true);
     }
   }
 
@@ -151,7 +172,7 @@
 
     firestore.collection('users').doc(String(u.id)).set({
       id: String(u.id),
-      name: u.name || 'وليد',
+      name: u.name || 'عضو',
       av: u.av || '👑',
       photo: u.photo || '',
       bio: u.bio || '',
@@ -165,26 +186,36 @@
     });
   }
 
-  function loadCurrentUserFromFirestore() {
+  function loadCurrentUserFromFirestore(uid) {
     var firestore = initFirestore();
-    var u = getUser();
-    if (!firestore || !u || !u.id) return;
+    if (!firestore || !uid) return;
 
-    firestore.collection('users').doc(String(u.id)).get().then(function (doc) {
+    firestore.collection('users').doc(String(uid)).get().then(function (doc) {
       if (!doc.exists) return;
+      var u = getUser();
+      if (!u || String(u.id) !== String(uid)) return;
+
       var d = doc.data() || {};
       if (d.name) u.name = d.name;
       if (d.av) u.av = d.av;
       if (d.photo !== undefined) u.photo = d.photo;
       if (d.bio !== undefined) u.bio = d.bio;
-      if (typeof d.coins === 'number') u.coins = Number(d.coins);
+
+      var remoteTs = Number(d.updatedAt || 0);
+      var localTs = Number(u._coinUpdatedAt || 0);
+      if (typeof d.coins === 'number' && remoteTs >= localTs) {
+        u.coins = Number(d.coins);
+        u._coinUpdatedAt = remoteTs;
+      }
+
       u.commentsCount = Math.max(Number(u.commentsCount || 0), Number(d.commentsCount || 0));
       u.giftsCount = Math.max(Number(u.giftsCount || 0), Number(d.giftsCount || 0));
       userStats.commentsCount = u.commentsCount;
       userStats.giftsCount = u.giftsCount;
-      if (Array.isArray(d.blockedUsers) && d.blockedUsers.length) {
+      if (Array.isArray(d.blockedUsers)) {
         blockedUsers = d.blockedUsers;
       }
+
       saveProfileLocal();
       if (typeof window.syncUserUI === 'function') window.syncUserUI();
       var sec = document.getElementById('tab-profile');
@@ -238,6 +269,8 @@
     }
 
     var u = getUser();
+    if (!u || !u.id) return { ok: false, reason: 'يرجى تسجيل الدخول أولاً.' };
+
     var firestore = initFirestore();
     var userRef = firestore ? firestore.collection('users').doc(String(u.id)) : null;
     var receiptRef = firestore ? firestore.collection('play_purchases').doc(token) : null;
@@ -245,12 +278,11 @@
     if (firestore && userRef && receiptRef) {
       await firestore.runTransaction(function (tx) {
         return tx.get(receiptRef).then(function (rDoc) {
-          if (rDoc.exists) {
-            throw new Error('DUPLICATE_PURCHASE');
-          }
+          if (rDoc.exists) throw new Error('DUPLICATE_PURCHASE');
           return tx.get(userRef).then(function (uDoc) {
             var currentCoins = uDoc.exists ? Number((uDoc.data() || {}).coins || 0) : Number(u.coins || 0);
             var nextCoins = currentCoins + Number(pack.coins || 0);
+            var nowTs = Date.now() + 2000;
             tx.set(receiptRef, {
               purchaseToken: token,
               sku: pack.sku,
@@ -259,19 +291,21 @@
               egp: Number(pack.egp || 0),
               usdRate: USD_RATE,
               userId: String(u.id),
-              verifiedAt: Date.now()
+              verifiedAt: nowTs
             });
             tx.set(userRef, {
               id: String(u.id),
               coins: nextCoins,
-              updatedAt: Date.now()
+              updatedAt: nowTs
             }, { merge: true });
             u.coins = nextCoins;
+            u._coinUpdatedAt = nowTs;
           });
         });
       });
     } else {
       u.coins = Number(u.coins || 0) + Number(pack.coins || 0);
+      u._coinUpdatedAt = Date.now() + 2000;
     }
 
     processedPurchaseTokens[token] = {
@@ -439,6 +473,7 @@
   window.recordUserComment = function (delta) {
     var inc = Number(delta || 1);
     var u = getUser();
+    if (!u || !u.id) return;
     userStats.commentsCount = Math.max(0, Number(userStats.commentsCount || 0) + inc);
     u.commentsCount = userStats.commentsCount;
     saveProfileLocal();
@@ -450,6 +485,7 @@
   window.recordUserGift = function (delta) {
     var inc = Number(delta || 1);
     var u = getUser();
+    if (!u || !u.id) return;
     userStats.giftsCount = Math.max(0, Number(userStats.giftsCount || 0) + inc);
     u.giftsCount = userStats.giftsCount;
     saveProfileLocal();
@@ -491,9 +527,7 @@
     if (giftEl) giftEl.innerText = Number(inspectedUser.giftsCount).toLocaleString();
 
     var blocked = window.isUserBlocked(inspectedUser.id);
-    if (blockBtn) {
-      blockBtn.innerText = blocked ? '✅ فك الحظر' : '🚫 حظر';
-    }
+    if (blockBtn) blockBtn.innerText = blocked ? '✅ فك الحظر' : '🚫 حظر';
 
     var m = document.getElementById('other-user-modal');
     if (m) m.classList.remove('hidden');
@@ -573,8 +607,8 @@
       kind: 'user',
       targetName: pendingReportUser.name,
       targetId: String(pendingReportUser.id),
-      reportedBy: u.name,
-      reportedById: String(u.id),
+      reportedBy: u.name || 'عضو',
+      reportedById: String(u.id || ''),
       reason: reason,
       notes: notes,
       createdAt: new Date().toISOString()
@@ -653,10 +687,15 @@
     try {
       var sec = document.getElementById('tab-profile');
       if (!sec) return;
-      loadProfileLocal();
       ensureProfileModals();
       attachObserver();
+
       var u = getUser();
+      if (u.id && lastBoundUserId !== u.id) {
+        lastBoundUserId = u.id;
+        loadProfileLocalForUser(u.id);
+        loadCurrentUserFromFirestore(u.id);
+      }
 
       sec.innerHTML = `
         <div class="space-y-3">
@@ -667,7 +706,7 @@
             </div>
             <input id="p-photo-input" type="file" accept="image/*" onchange="handleStudioPhotoChange(event)" class="hidden" />
             <h3 class="text-base font-black text-white">${esc(u.name)}</h3>
-            <p class="text-[11px] text-[#FFD700] font-bold">ID: ${esc(u.id || '809764')}</p>
+            <p class="text-[11px] text-[#FFD700] font-bold">ID: ${esc(u.id || '---')}</p>
             <p class="text-[11px] text-purple-200/80">${esc(u.bio || 'أهلاً بك في حكاوي كوين ✨')}</p>
             <div class="flex items-center justify-center gap-2 pt-1">
               <span class="text-xs font-black text-[#FFD700]">🪙 ${Number(u.coins || 0).toLocaleString()} كوينز</span>
@@ -776,8 +815,12 @@
   };
 
   initFirestore();
-  loadProfileLocal();
-  loadCurrentUserFromFirestore();
+  var initU = getUser();
+  if (initU && initU.id) {
+    lastBoundUserId = initU.id;
+    loadProfileLocalForUser(initU.id);
+    loadCurrentUserFromFirestore(initU.id);
+  }
   window.initProfile();
   document.addEventListener('DOMContentLoaded', window.initProfile);
   setTimeout(window.initProfile, 250);
