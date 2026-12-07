@@ -25,6 +25,7 @@
   };
 
   var currentTarget = null;
+  var unsubscribeTargetDoc = null;
   var db = null;
 
   function getDb() {
@@ -108,36 +109,63 @@
     });
   }
 
-  window.setHikawiUserRoomPresence = function (roomId, roomTitle) {
+  function stopTargetListener() {
+    if (typeof unsubscribeTargetDoc === 'function') {
+      try { unsubscribeTargetDoc(); } catch (e) {}
+      unsubscribeTargetDoc = null;
+    }
+  }
+
+  window.setHikawiUserRoomPresence = function (roomId, roomTitle, isSpeaking) {
     var uid = String((window.currentUser && window.currentUser.id) || '').trim();
     var database = getDb();
     if (!uid || !database) return;
 
     var cleanRoomId = roomId ? String(roomId).trim() : '';
-    database.collection('users').doc(uid).set({
+    var payload = {
       id: uid,
       name: (window.currentUser && window.currentUser.name) || 'عضو',
       av: (window.currentUser && window.currentUser.av) || '👑',
       currentRoomId: cleanRoomId || null,
       currentRoomTitle: cleanRoomId ? (roomTitle || ('غرفة ' + cleanRoomId)) : '',
       roomUpdatedAt: Date.now()
+    };
+    if (typeof isSpeaking === 'boolean') {
+      payload.isSpeaking = cleanRoomId ? isSpeaking : false;
+    } else if (!cleanRoomId) {
+      payload.isSpeaking = false;
+    }
+
+    database.collection('users').doc(uid).set(payload, { merge: true }).catch(function () {});
+  };
+
+  window.setHikawiUserSpeakingState = function (isSpeaking) {
+    var uid = String((window.currentUser && window.currentUser.id) || '').trim();
+    var database = getDb();
+    if (!uid || !database) return;
+
+    database.collection('users').doc(uid).set({
+      isSpeaking: Boolean(isSpeaking),
+      speakingUpdatedAt: Date.now()
     }, { merge: true }).catch(function () {});
   };
 
-  function refreshTargetPresenceFromFirestore(target) {
+  function attachRealtimeTargetListener(target) {
+    stopTargetListener();
     var database = getDb();
     if (!database || !target || !target.id) return;
 
-    database.collection('users').doc(String(target.id)).get().then(function (doc) {
+    unsubscribeTargetDoc = database.collection('users').doc(String(target.id)).onSnapshot(function (doc) {
       if (!doc || !doc.exists || !currentTarget || String(currentTarget.id) !== String(target.id)) return;
       var d = doc.data() || {};
       currentTarget.currentRoomId = d.currentRoomId || '';
       currentTarget.currentRoomTitle = d.currentRoomTitle || '';
+      currentTarget.isSpeaking = Boolean(d.isSpeaking);
       if (d.name) currentTarget.name = d.name;
       if (d.av) currentTarget.av = d.av;
       if (d.bio) currentTarget.bio = d.bio;
       renderCard();
-    }).catch(function () {});
+    }, function () {});
   }
 
   function ensureModalContainer() {
@@ -169,6 +197,9 @@
     var isRequested = bucket.requests.indexOf(tid) !== -1;
     var mutuals = getMutualFriends(tid);
     var inRoom = Boolean(currentTarget.currentRoomId);
+    var voiceBadge = inRoom
+      ? (currentTarget.isSpeaking ? ' • 🎙️ متحدث الآن' : ' • 🎧 مستمع')
+      : '';
 
     var friendBtnLabel = isFriend
       ? '✅ صديق'
@@ -203,7 +234,7 @@
           '<div class="min-w-0">' +
             '<div class="text-[10px] font-bold text-purple-300">الموقع الحالي</div>' +
             '<div class="text-xs font-black truncate ' + (inRoom ? 'text-emerald-300' : 'text-purple-200/75') + '">' +
-              (inRoom ? ('🎙️ داخل غرفة: ' + escHtml(currentTarget.currentRoomTitle || ('#' + currentTarget.currentRoomId))) : 'غير متواجد في غرفة حالياً') +
+              (inRoom ? ('غرفة: ' + escHtml(currentTarget.currentRoomTitle || ('#' + currentTarget.currentRoomId)) + escHtml(voiceBadge)) : 'غير متواجد في غرفة حالياً') +
             '</div>' +
           '</div>' +
           (inRoom
@@ -254,10 +285,11 @@
       photo: userObj.photo || '',
       bio: userObj.bio || 'عضو في حكاوي كوين ✨',
       currentRoomId: userObj.currentRoomId || '',
-      currentRoomTitle: userObj.currentRoomTitle || ''
+      currentRoomTitle: userObj.currentRoomTitle || '',
+      isSpeaking: Boolean(userObj.isSpeaking)
     };
     renderCard();
-    refreshTargetPresenceFromFirestore(currentTarget);
+    attachRealtimeTargetListener(currentTarget);
   };
 
   window.trackInspectedUserRoom = function () {
@@ -275,6 +307,7 @@
   };
 
   window.closeInspectedUserCard = function () {
+    stopTargetListener();
     var modal = document.getElementById('hikawi-user-card-modal');
     if (modal) modal.classList.add('hidden');
     currentTarget = null;
