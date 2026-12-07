@@ -4,7 +4,7 @@
   var TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
 
   var FIREBASE_CONFIG = {
-    apiKey: "AIzaSyD-gSaq6GTuHeVUO-ZVLT3q8O-zPMouRtU",
+    apiKey: "AIzaSyD-gSaq6GIuHeVUO-ZVLT3q8O-zPMouRtU",
     authDomain: "waled-8d03c.firebaseapp.com",
     projectId: "waled-8d03c",
     storageBucket: "waled-8d03c.firebasestorage.app",
@@ -25,23 +25,25 @@
     {
       id: 'c1',
       type: 'direct',
+      targetId: '111',
       name: 'الملكة حكاوي',
       av: '👸',
       members: ['الملكة حكاوي'],
       updatedAt: Date.now() - 60000,
       messages: [
-        { id: 'm1', senderId: 'host_1001', senderName: 'الملكة حكاوي', text: 'أهلاً بك في حكاوي كوين 👑', createdAt: Date.now() - 60000 }
+        { id: 'm1', senderId: '111', senderName: 'الملكة حكاوي', senderAv: '👸', text: 'أهلاً بك في حكاوي كوين 👑', createdAt: Date.now() - 60000 }
       ]
     },
     {
       id: 'c2',
       type: 'direct',
+      targetId: '1002',
       name: 'أبو الفوارس',
       av: '🦁',
       members: ['أبو الفوارس'],
       updatedAt: Date.now() - 600000,
       messages: [
-        { id: 'm2', senderId: 'host_1002', senderName: 'أبو الفوارس', text: 'منور الدنيا يا وليد 🔥', createdAt: Date.now() - 600000 }
+        { id: 'm2', senderId: '1002', senderName: 'أبو الفوارس', senderAv: '🦁', text: 'منور الدنيا يا وليد 🔥', createdAt: Date.now() - 600000 }
       ]
     }
   ];
@@ -88,6 +90,19 @@
     window.currentUser = { id: '809764', name: 'وليد', av: '👑', coins: 5000 };
     return window.currentUser;
   }
+
+  window.openMessageUserCard = function (userId, name, av) {
+    var cleanId = String(userId || '').trim();
+    if (!cleanId) return;
+    if (typeof window.openInspectedUserCard === 'function') {
+      window.openInspectedUserCard({
+        id: cleanId,
+        name: name || ('عضو ' + cleanId),
+        av: av || '👤',
+        bio: 'عضو في حكاوي كوين ✨'
+      });
+    }
+  };
 
   function formatTime(ts) {
     if (!ts) return 'الآن';
@@ -147,6 +162,7 @@
     firestore.collection('direct_chats').doc(String(chatObj.id)).set({
       id: String(chatObj.id),
       type: chatObj.type || 'direct',
+      targetId: String(chatObj.targetId || ''),
       name: chatObj.name || 'محادثة',
       av: chatObj.av || (chatObj.type === 'group' ? '👥' : '👤'),
       members: Array.isArray(chatObj.members) ? chatObj.members : [],
@@ -179,6 +195,7 @@
           remoteList.push({
             id: d.id,
             type: d.type || 'direct',
+            targetId: d.targetId || (existing && existing.targetId) || '',
             name: d.name || 'محادثة',
             av: d.av || (d.type === 'group' ? '👥' : '👤'),
             members: Array.isArray(d.members) ? d.members : [],
@@ -297,7 +314,7 @@
               <div id="story-progress-bar" class="h-full bg-[#FFD700] w-0 transition-all duration-100"></div>
             </div>
             <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2">
+              <div id="sv-user-trigger" class="flex items-center gap-2 cursor-pointer">
                 <span id="sv-av" class="text-2xl">👑</span>
                 <div>
                   <h4 id="sv-name" class="text-xs font-black text-white"></h4>
@@ -384,9 +401,12 @@
       if (m.type === 'call') {
         return `<div class="text-center"><span class="inline-block px-3 py-1 rounded-full bg-white/10 border border-[#FFD700]/30 text-[10px] text-[#FFD700]">📞 ${esc(m.text)}</span></div>`;
       }
+      var senderBtn = (!isMe && m.senderId)
+        ? `<button type="button" onclick="openMessageUserCard('${esc(m.senderId)}','${esc(m.senderName || 'عضو')}','${esc(m.senderAv || '👤')}')" class="text-[9px] text-[#FFD700] mb-0.5 px-1 underline">${esc(m.senderName || 'عضو')}</button>`
+        : '';
       return `
         <div class="flex flex-col ${isMe ? 'items-start' : 'items-end'}">
-          ${!isMe && ch.type === 'group' && m.senderName ? `<span class="text-[9px] text-[#FFD700] mb-0.5 px-1">${esc(m.senderName)}</span>` : ''}
+          ${senderBtn}
           <div class="max-w-[80%] rounded-2xl px-3 py-1.5 text-xs ${isMe ? 'gold-gradient text-[#1A0833] font-bold' : 'bg-[#280B4B] text-white'}">
             ${esc(m.text)}
           </div>
@@ -450,10 +470,12 @@
               <div class="px-3 py-2 bg-[#1B0736] border-b border-[#FFD700]/25 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
                   <button type="button" onclick="backToChats()" class="px-2 py-1 rounded-lg bg-white/10 text-xs font-bold shrink-0">→</button>
-                  <span class="text-xl shrink-0">${esc(ch.av || (isGroup ? '👥' : '👤'))}</span>
-                  <div class="min-w-0">
-                    <h4 class="text-xs font-black text-white truncate">${esc(ch.name)}</h4>
-                    <p class="text-[9px] text-purple-300 truncate">${esc(subtitle)}</p>
+                  <div onclick="${!isGroup && ch.targetId ? `openMessageUserCard('${esc(ch.targetId)}','${esc(ch.name)}','${esc(ch.av || '👤')}')` : ''}" class="flex items-center gap-2 min-w-0 ${!isGroup && ch.targetId ? 'cursor-pointer' : ''}">
+                    <span class="text-xl shrink-0">${esc(ch.av || (isGroup ? '👥' : '👤'))}</span>
+                    <div class="min-w-0">
+                      <h4 class="text-xs font-black text-white truncate">${esc(ch.name)}</h4>
+                      <p class="text-[9px] text-purple-300 truncate">${esc(subtitle)}</p>
+                    </div>
                   </div>
                 </div>
                 <button type="button" onclick="startVoiceCall('${esc(ch.id)}')" class="px-2.5 py-1.5 rounded-full bg-emerald-600/90 border border-emerald-300/40 text-white text-[10px] font-black shrink-0 shadow">
@@ -493,7 +515,7 @@
             return `
               <div onclick="openDirectChat('${esc(c.id)}')" class="royal-card rounded-2xl p-3 flex items-center justify-between gap-2 cursor-pointer active:scale-[0.99] transition">
                 <div class="flex items-center gap-2.5 min-w-0">
-                  <div class="w-10 h-10 rounded-full bg-[#280B4B] border border-[#FFD700]/40 flex items-center justify-center text-xl shrink-0">
+                  <div onclick="${!isGroup && c.targetId ? `event.stopPropagation(); openMessageUserCard('${esc(c.targetId)}','${esc(c.name)}','${esc(c.av || '👤')}');` : ''}" class="w-10 h-10 rounded-full bg-[#280B4B] border border-[#FFD700]/40 flex items-center justify-center text-xl shrink-0 ${!isGroup && c.targetId ? 'hover:border-[#FFD700]' : ''}">
                     ${esc(c.av || (isGroup ? '👥' : '👤'))}
                   </div>
                   <div class="min-w-0">
@@ -537,12 +559,14 @@
     var name = prompt('اكتب اسم الشخص لبدء محادثة خاصة:');
     if (!name || !name.trim()) return;
     var u = getUser();
+    var cleanName = name.trim();
     var nc = {
       id: 'c_' + Date.now(),
       type: 'direct',
-      name: name.trim(),
+      targetId: String(Date.now()).slice(-6),
+      name: cleanName,
       av: '👑',
-      members: [u.name, name.trim()],
+      members: [u.name, cleanName],
       lastMessage: '',
       updatedAt: Date.now(),
       messages: []
@@ -580,6 +604,7 @@
       id: 'm_' + Date.now(),
       senderId: String(u.id),
       senderName: u.name,
+      senderAv: u.av || '👑',
       text: 'أنشأ ' + u.name + ' المجموعة (' + members.join('، ') + ') 🎉',
       createdAt: Date.now()
     };
@@ -622,6 +647,7 @@
       id: 'm_' + Date.now(),
       senderId: String(u.id),
       senderName: u.name,
+      senderAv: u.av || '👑',
       me: true,
       text: txt,
       createdAt: Date.now()
@@ -639,6 +665,7 @@
       firestore.collection('direct_chats').doc(String(ch.id)).collection('messages').add({
         senderId: String(u.id),
         senderName: u.name,
+        senderAv: u.av || '👑',
         text: txt,
         createdAt: Date.now()
       }).catch(function (err) {
@@ -650,7 +677,6 @@
     renderActiveChatMessagesOnly(ch);
   };
 
-  // --- الحالات (Stories 24h) ---
   window.openStoryCreator = function () {
     ensureOverlays();
     selectedStoryTheme = 0;
@@ -736,6 +762,7 @@
     activeStoryView = st;
     var modal = document.getElementById('story-viewer-modal');
     var card = document.getElementById('story-viewer-card');
+    var triggerEl = document.getElementById('sv-user-trigger');
     var avEl = document.getElementById('sv-av');
     var nameEl = document.getElementById('sv-name');
     var timeEl = document.getElementById('sv-time');
@@ -750,6 +777,11 @@
       th.cls.split(' ').forEach(function (c) { card.classList.add(c); });
     }
 
+    if (triggerEl) {
+      triggerEl.onclick = function () {
+        openMessageUserCard(st.userId, st.userName, st.av || '👑');
+      };
+    }
     if (avEl) avEl.innerText = st.av || '👑';
     if (nameEl) nameEl.innerText = st.userName || 'عضو';
     if (timeEl) timeEl.innerText = formatTime(st.createdAt) + ' • ' + formatRemainingHours(st.expiresAt);
@@ -778,7 +810,6 @@
     if (modal) modal.classList.add('hidden');
   };
 
-  // --- المكالمات الصوتية (Voice Calls) ---
   window.startVoiceCall = function (chatId) {
     var ch = chats.find(function (x) { return x.id === chatId; });
     if (!ch) return;
@@ -855,6 +886,7 @@
           type: 'call',
           senderId: String(u.id),
           senderName: u.name,
+          senderAv: u.av || '👑',
           text: summary,
           createdAt: Date.now()
         };
