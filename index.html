@@ -22,7 +22,6 @@
 <body class="flex justify-center">
   <div id="app" class="w-full max-w-md h-[100dvh] relative flex flex-col bg-[#0D041A] overflow-hidden">
 
-    <!-- شاشة تسجيل الدخول بجوجل أول ما التطبيق يفتح للمستخدم غير المسجل -->
     <div id="auth-container" class="hidden fixed inset-0 z-50 bg-[#0B0217]/95 backdrop-blur-md flex items-center justify-center p-4">
       <div class="royal-card w-full max-w-sm rounded-3xl p-6 text-center space-y-4 border-2 border-[#FFD700]/60 shadow-2xl">
         <img src="welcome.png" onerror="this.style.display='none'" class="w-20 h-20 mx-auto rounded-full object-cover object-top border-2 border-[#FFD700] shadow-lg" />
@@ -68,7 +67,6 @@
         <section id="tab-games" class="tab-sec hidden space-y-2.5"></section>
         <section id="tab-messages" class="tab-sec hidden space-y-2.5"></section>
 
-        <!-- قسم حسابي / الملف الشخصي -->
         <section id="tab-profile" class="tab-sec hidden space-y-2.5">
           <div id="google-login-box" class="royal-card rounded-2xl p-3.5 space-y-2 border border-[#FFD700]/40">
             <div class="flex items-center justify-between">
@@ -81,7 +79,6 @@
             </button>
           </div>
 
-          <!-- زر لوحة تحكم الإدارة - مخفي تماماً ولا يظهر إلا لحسابات الأدمن -->
           <div id="admin-profile-entry" class="hidden">
             <a href="admin.html" class="w-full py-3 px-4 rounded-2xl gold-gradient text-[#1A0833] font-black text-sm flex items-center justify-between shadow-lg border border-yellow-200/70 active:scale-95 transition">
               <span class="flex items-center gap-2">
@@ -107,7 +104,6 @@
     <div id="modals-container"></div>
   </div>
 
-  <!-- Firebase SDK (Compat) -->
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
@@ -121,7 +117,6 @@
         'jdwalrwyy@gmail.com': '111',
         'waledwwwz41@gmail.com': '222'
       };
-      var HIKAWI_ADMIN_EMAILS = Object.keys(HIKAWI_ADMIN_IDS_BY_EMAIL);
 
       var HIKAWI_FIREBASE_CONFIG = {
         apiKey: "AIzaSyD-gSaq6GIuHeVUO-ZVLT3qBO-zPMouRtU",
@@ -173,8 +168,7 @@
       }
 
       window.currentUser = loadUser();
-      var lastSyncedCoins = Math.max(0, Number(window.currentUser.coins || 0));
-      var suppressRemoteCoinOverwrite = false;
+      var authoritativeCoins = Math.max(0, Number(window.currentUser.coins || 0));
 
       function pushCoinsToFirestore(uid, coinsVal, ts) {
         if (!uid || !window.firebase || !firebase.firestore) return;
@@ -188,37 +182,47 @@
         var fixedId = getFixedAdminId(window.currentUser && window.currentUser.email);
         if (fixedId) window.currentUser.id = fixedId;
 
-        var currentCoins = Math.max(0, Number((window.currentUser && window.currentUser.coins) || 0));
-        window.currentUser.coins = currentCoins;
-
-        if (!skipRemoteSync && !suppressRemoteCoinOverwrite && currentCoins !== lastSyncedCoins) {
-          var nowTs = Date.now();
-          lastSyncedCoins = currentCoins;
-          window.currentUser._coinUpdatedAt = nowTs;
-          var uid = String((window.currentUser && window.currentUser.id) || '').trim();
-          pushCoinsToFirestore(uid, currentCoins, nowTs);
+        if (skipRemoteSync) {
+          authoritativeCoins = Math.max(0, Number((window.currentUser && window.currentUser.coins) || 0));
+        } else {
+          var incoming = Math.max(0, Number((window.currentUser && window.currentUser.coins) || 0));
+          // منع الملفات القديمة (مثل app.js) من تصفير الرصيد لو كانت بتحفظ صفر بالغلط
+          if (incoming === 0 && authoritativeCoins > 0 && !window.__ALLOW_ZERO_COINS) {
+            window.currentUser.coins = authoritativeCoins;
+          } else {
+            authoritativeCoins = incoming;
+            var uid = String((window.currentUser && window.currentUser.id) || '').trim();
+            pushCoinsToFirestore(uid, authoritativeCoins, Date.now());
+          }
         }
 
         try {
           localStorage.setItem(USER_KEY, JSON.stringify(window.currentUser));
         } catch (e) {}
+        forceUpdateCoinDisplay();
       };
 
       window.setHikawiCoins = function (nextCoins) {
         var cleanCoins = Math.max(0, Number(nextCoins || 0));
-        var nowTs = Date.now();
+        window.__ALLOW_ZERO_COINS = (cleanCoins === 0);
+        authoritativeCoins = cleanCoins;
         window.currentUser.coins = cleanCoins;
-        window.currentUser._coinUpdatedAt = nowTs;
-        lastSyncedCoins = cleanCoins;
         try {
           localStorage.setItem(USER_KEY, JSON.stringify(window.currentUser));
         } catch (e) {}
         var uid = String((window.currentUser && window.currentUser.id) || '').trim();
-        pushCoinsToFirestore(uid, cleanCoins, nowTs);
-        if (typeof window.syncUserUI === 'function') {
-          window.syncUserUI();
-        }
+        pushCoinsToFirestore(uid, cleanCoins, Date.now());
+        forceUpdateCoinDisplay();
       };
+
+      function forceUpdateCoinDisplay() {
+        var coinsEl = document.getElementById('u-coins');
+        var idEl = document.getElementById('u-id');
+        if (coinsEl) coinsEl.innerText = Number(authoritativeCoins || 0).toLocaleString();
+        if (idEl) {
+          idEl.innerText = window.currentUser.id ? ('ID: ' + window.currentUser.id) : 'ID: ---';
+        }
+      }
 
       window.recordHikawiGiftDiamonds = function (recipientId, amount) {
         var targetId = String(recipientId || (window.currentUser && window.currentUser.id) || '').trim();
@@ -247,12 +251,10 @@
       }
 
       window.syncUserUI = function () {
-        var coinsEl = document.getElementById('u-coins');
-        var idEl = document.getElementById('u-id');
-        if (coinsEl) coinsEl.innerText = Number(window.currentUser.coins || 0).toLocaleString();
-        if (idEl) {
-          idEl.innerText = window.currentUser.id ? ('ID: ' + window.currentUser.id) : 'ID: ---';
+        if (Number(window.currentUser.coins || 0) !== authoritativeCoins) {
+          window.currentUser.coins = authoritativeCoins;
         }
+        forceUpdateCoinDisplay();
         ensureProfileAdminElements();
         applyRoleAndGoogleUI(window.currentUser.email || '');
         updateInitialAuthGate();
@@ -323,9 +325,7 @@
           }
         }
 
-        if (badge) {
-          badge.innerText = clean ? clean : 'غير مسجل';
-        }
+        if (badge) badge.innerText = clean ? clean : 'غير مسجل';
         if (btn) {
           btn.innerHTML = clean
             ? '<span>✅</span><span>متصل بـ Google (' + clean + ')</span>'
@@ -343,32 +343,19 @@
         } else if (!window.currentUser.id) {
           window.currentUser.id = generateUniqueSixDigitId();
         }
-        if (displayName) {
-          window.currentUser.name = displayName;
-        } else if (!window.currentUser.name) {
-          window.currentUser.name = cleanEmail.split('@')[0] || 'عضو';
-        }
+        window.currentUser.name = displayName || window.currentUser.name || cleanEmail.split('@')[0] || 'عضو';
         window.currentUser.email = cleanEmail;
-        if (photoURL) {
-          window.currentUser.photoURL = photoURL;
-        }
+        if (photoURL) window.currentUser.photoURL = photoURL;
         window.saveUserState(true);
 
         if (db) {
           var docId = String(window.currentUser.id);
           db.collection('users').doc(docId).get().then(function (snap) {
             var existing = snap && snap.exists ? (snap.data() || {}) : {};
-            var localUpdatedAt = Number(window.currentUser._coinUpdatedAt || 0);
-            var isRecentLocalSpend = localUpdatedAt > 0 && (Date.now() - localUpdatedAt < 15000);
-            var finalCoins = isRecentLocalSpend
-              ? Math.max(0, Number(window.currentUser.coins || 0))
-              : (typeof existing.coins === 'number' ? Math.max(0, existing.coins) : Number(window.currentUser.coins || 0));
-
-            suppressRemoteCoinOverwrite = true;
-            window.currentUser.coins = finalCoins;
-            lastSyncedCoins = finalCoins;
+            var remoteCoins = (typeof existing.coins === 'number') ? Math.max(0, existing.coins) : authoritativeCoins;
+            authoritativeCoins = remoteCoins;
+            window.currentUser.coins = remoteCoins;
             window.saveUserState(true);
-            suppressRemoteCoinOverwrite = false;
 
             db.collection('users').doc(docId).set({
               id: docId,
@@ -376,8 +363,8 @@
               email: cleanEmail,
               role: fixedId ? 'admin' : (existing.role || 'user'),
               photoURL: photoURL || existing.photoURL || '',
-              coins: finalCoins,
-              updatedAt: isRecentLocalSpend && localUpdatedAt ? localUpdatedAt : Date.now()
+              coins: remoteCoins,
+              updatedAt: Date.now()
             }, { merge: true }).catch(function () {});
 
             window.syncUserUI();
@@ -408,54 +395,27 @@
       }
 
       window.signInWithGoogleHikawi = function () {
-        if (!window.firebase || !firebase.auth) {
-          return alert('خدمة Firebase Auth غير متاحة حالياً');
-        }
+        if (!window.firebase || !firebase.auth) return alert('خدمة Firebase Auth غير متاحة حالياً');
         var statusEl = document.getElementById('welcome-login-status');
         if (statusEl) statusEl.innerText = '⏳ جاري تسجيل الدخول بحساب جوجل...';
-
         var provider = buildGoogleProvider();
 
         firebase.auth().signInWithPopup(provider).then(function (result) {
           handleGoogleAuthSuccess(result && result.user);
         }).catch(function (err) {
           var code = (err && err.code) || '';
-          var fallbackCodes = [
-            'auth/popup-blocked',
-            'auth/popup-closed-by-user',
-            'auth/operation-not-supported-in-this-environment',
-            'auth/cancelled-popup-request'
-          ];
-          if (fallbackCodes.indexOf(code) !== -1) {
-            if (statusEl) statusEl.innerText = '⏳ جاري التحويل إلى صفحة تسجيل الدخول بجوجل...';
-            firebase.auth().signInWithRedirect(provider).catch(function (redErr) {
-              var rCode = (redErr && redErr.code) || 'unknown';
-              var rMsg = (redErr && redErr.message) || 'حاول مرة أخرى';
-              if (statusEl) statusEl.innerText = '❌ خطأ (' + rCode + '): اضغط للمحاولة مرة أخرى';
-              alert('فشل التحويل لتسجيل الدخول بجوجل [' + rCode + ']: ' + rMsg);
-            });
+          if (['auth/popup-blocked', 'auth/popup-closed-by-user', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].indexOf(code) !== -1) {
+            firebase.auth().signInWithRedirect(provider).catch(function () {});
             return;
           }
-
-          var msg = (err && err.message) || 'حاول مرة أخرى';
-          if (statusEl) statusEl.innerText = '❌ خطأ (' + (code || 'auth') + '): اضغط للمحاولة مرة أخرى';
-          alert('تعذر تسجيل الدخول بجوجل [' + (code || 'unknown') + ']: ' + msg);
+          if (statusEl) statusEl.innerText = '❌ خطأ: اضغط للمحاولة مرة أخرى';
         });
       };
 
       if (window.firebase && firebase.auth) {
         firebase.auth().getRedirectResult().then(function (result) {
-          if (result && result.user) {
-            handleGoogleAuthSuccess(result.user);
-          }
-        }).catch(function (err) {
-          var code = (err && err.code) || '';
-          if (code) {
-            var statusEl = document.getElementById('welcome-login-status');
-            if (statusEl) statusEl.innerText = '❌ خطأ بعد التحويل (' + code + ')';
-            console.error('Google redirect error:', err);
-          }
-        });
+          if (result && result.user) handleGoogleAuthSuccess(result.user);
+        }).catch(function () {});
 
         firebase.auth().onAuthStateChanged(function (user) {
           if (user && user.email) {
@@ -484,39 +444,26 @@
           unsubscribeUserDoc = db.collection('users').doc(uid).onSnapshot(function (doc) {
             if (!doc.exists) return;
             var data = doc.data() || {};
-            var localUpdatedAt = Number(window.currentUser._coinUpdatedAt || 0);
-            var remoteUpdatedAt = Number(data.updatedAt || 0);
-            var isRecentLocalSpend = localUpdatedAt > 0 && (Date.now() - localUpdatedAt < 15000);
-
             if (typeof data.coins === 'number') {
-              var remoteCoins = Math.max(0, data.coins);
-              var localCoins = Math.max(0, Number(window.currentUser.coins || 0));
-              if ((isRecentLocalSpend || localUpdatedAt > remoteUpdatedAt) && remoteCoins !== localCoins) {
-                pushCoinsToFirestore(uid, localCoins, localUpdatedAt || Date.now());
-              } else {
-                suppressRemoteCoinOverwrite = true;
-                window.currentUser.coins = remoteCoins;
-                lastSyncedCoins = remoteCoins;
-                window.saveUserState(true);
-                suppressRemoteCoinOverwrite = false;
-              }
+              authoritativeCoins = Math.max(0, data.coins);
+              window.currentUser.coins = authoritativeCoins;
+              try { localStorage.setItem(USER_KEY, JSON.stringify(window.currentUser)); } catch (e) {}
+              forceUpdateCoinDisplay();
             }
             if (data.email && !window.currentUser.email) {
               window.currentUser.email = normalizeEmail(data.email);
             }
-            if (data.role) {
-              window.currentUser.role = data.role;
-            }
-            if (typeof window.syncUserUI === 'function') {
-              window.syncUserUI();
-            }
+            if (data.role) window.currentUser.role = data.role;
+            applyRoleAndGoogleUI(window.currentUser.email || '');
           }, function () {});
         }
 
         window.addEventListener('DOMContentLoaded', function () {
-          setTimeout(attachUserCoinListener, 500);
+          setTimeout(attachUserCoinListener, 300);
         });
         window.refreshHikawiCoinSync = attachUserCoinListener;
+        // حارس دوري كل ثانية لضمان عدم تصفير العداد من أي سكربت خارجي
+        setInterval(forceUpdateCoinDisplay, 1000);
       })();
 
       var SECTION_INITS = {
@@ -547,17 +494,10 @@
 
         var fnName = SECTION_INITS[tabName];
         if (fnName && typeof window[fnName] === 'function') {
-          try {
-            window[fnName]();
-          } catch (err) {
-            console.error(fnName + ' error:', err);
-          }
+          try { window[fnName](); } catch (err) {}
         }
         if (tabName === 'profile') {
           applyRoleAndGoogleUI(window.currentUser.email || '');
-          setTimeout(function () {
-            applyRoleAndGoogleUI(window.currentUser.email || '');
-          }, 150);
         }
       };
 
@@ -589,9 +529,6 @@
           }
         });
         applyRoleAndGoogleUI(window.currentUser.email || '');
-        setTimeout(function () {
-          applyRoleAndGoogleUI(window.currentUser.email || '');
-        }, 800);
       });
     })();
   </script>
