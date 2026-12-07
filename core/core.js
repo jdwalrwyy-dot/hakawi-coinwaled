@@ -81,9 +81,10 @@ function switchTab(tabName, btnEl) {
       b.classList.add('text-purple-300');
     });
 
-    if (btnEl) {
-      btnEl.classList.remove('text-purple-300');
-      btnEl.classList.add('text-[#FFD700]');
+    const activeBtn = btnEl || document.querySelector('.nav-b[data-tab="' + tabName + '"]');
+    if (activeBtn) {
+      activeBtn.classList.remove('text-purple-300');
+      activeBtn.classList.add('text-[#FFD700]');
     }
 
     const moduleMap = {
@@ -102,6 +103,12 @@ function switchTab(tabName, btnEl) {
     console.error('Tab switch error:', err);
   }
 }
+
+window.currentUser = currentUser;
+window.saveUserState = saveUserState;
+window.syncUserUI = syncUserUI;
+window.addCoins = addCoins;
+window.switchTab = switchTab;
 
 function bootHikawiApp() {
   try {
