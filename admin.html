@@ -29,7 +29,7 @@
 </head>
 <body class="p-3 md:p-6 max-w-5xl mx-auto">
 
-  <!-- شاشة تسجيل دخول الأدمن الحصرية -->
+  <!-- شاشة تسجيل دخول الأدمن -->
   <div id="admin-login-box" class="fixed inset-0 z-50 bg-[#0B0217]/95 flex items-center justify-center p-4">
     <div class="royal-card w-full max-w-sm rounded-3xl p-6 text-center space-y-4 border-2 border-[#FFD700]/50 shadow-2xl">
       <div class="w-16 h-16 mx-auto rounded-full gold-gradient text-[#1A0833] flex items-center justify-center text-3xl font-black shadow-lg">👑</div>
@@ -62,11 +62,28 @@
       </div>
     </div>
 
-    <!-- تتبع الألماس وتارجت 800,000 ماسة -->
-    <div class="royal-card rounded-2xl p-4 space-y-3 border border-[#FFD700]/45">
+    <!-- قسم 1: إضافة كوينزات لأي مستخدم -->
+    <div class="royal-card rounded-2xl p-4 space-y-3 border border-[#FFD700]/50">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-black text-[#FFD700]">🪙 إضافة أو خصم كوينزات للمستخدم</h2>
+        <span class="text-[11px] text-purple-300">يحدّث رصيد الكوينز في التطبيق مباشرة</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <input id="coin-target-inp" type="text" placeholder="ID المستخدم (مثلاً 111)..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
+        <input id="coin-amount-inp" type="number" min="1" placeholder="عدد الكوينزات (مثلاً 500)..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
+        <div class="grid grid-cols-2 gap-1.5">
+          <button type="button" onclick="customCoinAction(1)" class="py-2 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">➕ إضافة كوينزات</button>
+          <button type="button" onclick="customCoinAction(-1)" class="py-2 rounded-xl bg-red-600/85 text-white text-xs font-black">➖ خصم كوينزات</button>
+        </div>
+      </div>
+      <p id="coin-status-msg" class="text-[11px] text-emerald-300 font-bold hidden"></p>
+    </div>
+
+    <!-- قسم 2: إضافة ماسات وتارجت 800,000 ماسة -->
+    <div class="royal-card rounded-2xl p-4 space-y-3 border border-emerald-400/40">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 class="text-sm font-black text-[#FFD700]">💎 متابعة الألماس وتارجت الـ 800,000 ماسة</h2>
+          <h2 class="text-sm font-black text-emerald-400">💎 إضافة ماسات وتارجت الـ 800,000 ماسة</h2>
           <p class="text-[11px] text-purple-200">كل تارجت مكتمل (800,000 ماسة) = 500 جنيه للمضيف + 75 جنيه للوكيل</p>
         </div>
         <span id="target-status-badge" class="px-3 py-1 rounded-full text-xs font-black bg-[#260B47] text-[#FFD700] border border-[#FFD700]/40">0 / 800,000</span>
@@ -74,7 +91,7 @@
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-center">
         <div class="bg-[#140426] rounded-xl p-3 border border-purple-500/25">
-          <div class="text-[11px] text-purple-300">إجمالي الألماس المسجل</div>
+          <div class="text-[11px] text-purple-300">إجمالي الماسات المسجلة</div>
           <div id="diamond-total-val" class="text-base font-black text-[#FFD700] mt-0.5">0 💎</div>
         </div>
         <div class="bg-[#140426] rounded-xl p-3 border border-purple-500/25">
@@ -89,8 +106,8 @@
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
         <input id="diamond-user-id" type="text" placeholder="ID المضيف أو الوكيل..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-        <input id="diamond-add-amount" type="number" min="1" placeholder="عدد الماسات للإضافة (مثلاً 800000)..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-        <button type="button" onclick="addDiamondsToTarget()" class="py-2 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">💎 تسجيل ألماس</button>
+        <input id="diamond-add-amount" type="number" min="1" placeholder="عدد الماسات للإضافة..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
+        <button type="button" onclick="addDiamondsToTarget()" class="py-2 rounded-xl bg-emerald-400 text-[#140426] text-xs font-black">💎 إضافة ماسات</button>
       </div>
     </div>
 
@@ -125,80 +142,47 @@
 
     <!-- شريط التنقل بين الأقسام -->
     <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 bg-[#140426] p-1.5 rounded-2xl border border-purple-500/25">
-      <button type="button" id="tab-btn-rooms" onclick="switchAdminTab('rooms')" class="py-2 px-1 rounded-xl text-[11px] font-black gold-gradient text-[#1A0833]">🎙️ الغرف</button>
+      <button type="button" id="tab-btn-users" onclick="switchAdminTab('users')" class="py-2 px-1 rounded-xl text-[11px] font-black gold-gradient text-[#1A0833]">👥 المستخدمون</button>
+      <button type="button" id="tab-btn-rooms" onclick="switchAdminTab('rooms')" class="py-2 px-1 rounded-xl text-[11px] font-black text-purple-200">🎙️ الغرف</button>
       <button type="button" id="tab-btn-requests" onclick="switchAdminTab('requests')" class="py-2 px-1 rounded-xl text-[11px] font-black text-purple-200">📋 طلبات الوكلاء</button>
-      <button type="button" id="tab-btn-agencies" onclick="switchAdminTab('agencies')" class="py-2 px-1 rounded-xl text-[11px] font-black text-purple-200">🏢 الوكالات والمضيفين</button>
-      <button type="button" id="tab-btn-users" onclick="switchAdminTab('users')" class="py-2 px-1 rounded-xl text-[11px] font-black text-purple-200">👥 المستخدمون</button>
+      <button type="button" id="tab-btn-agencies" onclick="switchAdminTab('agencies')" class="py-2 px-1 rounded-xl text-[11px] font-black text-purple-200">🏢 الوكالات</button>
       <button type="button" id="tab-btn-reports" onclick="switchAdminTab('reports')" class="py-2 px-1 rounded-xl text-[11px] font-black text-purple-200">🚩 البلاغات</button>
       <button type="button" id="tab-btn-broadcast" onclick="switchAdminTab('broadcast')" class="py-2 px-1 rounded-xl text-[11px] font-black text-purple-200">📢 رسالة إدارية</button>
     </div>
 
-    <!-- 1. قسم الغرف -->
-    <div id="sec-admin-rooms" class="space-y-3">
-      <div id="admin-rooms-list" class="space-y-2.5"></div>
-    </div>
-
-    <!-- 2. قسم طلبات الوكلاء -->
-    <div id="sec-admin-requests" class="hidden space-y-3">
-      <div class="royal-card rounded-2xl p-3 flex items-center justify-between">
-        <span class="text-xs font-black text-[#FFD700]">📋 طلبات الانضمام كوكيل معتمد</span>
-        <span class="text-[10px] text-purple-300">القبول يُنشئ وكالة ويرقّي الحساب فوراً</span>
-      </div>
-      <div id="admin-requests-list" class="space-y-2.5"></div>
-    </div>
-
-    <!-- 3. قسم الوكالات والمضيفين -->
-    <div id="sec-admin-agencies" class="hidden space-y-3">
-      <div class="royal-card rounded-2xl p-4 space-y-2.5 border border-[#FFD700]/35">
-        <h3 class="text-xs font-black text-[#FFD700]">➕ إضافة / تعيين مضيف في وكالة</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <select id="assign-agency-sel" class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none"></select>
-          <input id="assign-host-name" type="text" placeholder="اسم المضيف..." class="bg-[#140426] border border-purple-500/35 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-          <input id="assign-host-email" type="email" placeholder="إيميل المضيف..." class="bg-[#140426] border border-purple-500/35 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-        </div>
-        <button type="button" onclick="assignHostToAgency()" class="w-full py-2 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">تثبيت المضيف في الوكالة ✅</button>
-      </div>
-      <div id="admin-agencies-list" class="space-y-2.5"></div>
-    </div>
-
-    <!-- 4. قسم إدارة المستخدمين والكوينز -->
-    <div id="sec-admin-users" class="hidden space-y-3">
-      <div class="royal-card rounded-2xl p-4 space-y-2.5 border border-[#FFD700]/40">
-        <h3 class="text-xs font-black text-[#FFD700]">🪙 شحن أو خصم كوينز مخصص لأي مستخدم</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <input id="coin-target-inp" type="text" placeholder="ID المستخدم أو الإيميل..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-          <input id="coin-amount-inp" type="number" min="1" placeholder="عدد الكوينز (مثلاً 500)..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-          <div class="grid grid-cols-2 gap-1.5">
-            <button type="button" onclick="customCoinAction(1)" class="py-2 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">➕ إضافة</button>
-            <button type="button" onclick="customCoinAction(-1)" class="py-2 rounded-xl bg-red-600/85 text-white text-xs font-black">➖ خصم</button>
-          </div>
-        </div>
-        <p id="coin-status-msg" class="text-[11px] text-emerald-300 font-bold hidden"></p>
-      </div>
-
+    <!-- المستخدمون -->
+    <div id="sec-admin-users" class="space-y-3">
       <div class="royal-card rounded-2xl p-3">
         <input id="admin-user-search" oninput="renderUsersAdmin()" type="text" placeholder="🔍 ابحث بالاسم أو الإيميل أو ID المستخدم..." class="w-full bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3.5 py-2 text-xs text-white outline-none" />
       </div>
-
       <div id="admin-users-list" class="space-y-2.5"></div>
     </div>
 
-    <!-- 5. قسم البلاغات -->
+    <!-- الغرف -->
+    <div id="sec-admin-rooms" class="hidden space-y-3">
+      <div id="admin-rooms-list" class="space-y-2.5"></div>
+    </div>
+
+    <!-- طلبات الوكلاء -->
+    <div id="sec-admin-requests" class="hidden space-y-3">
+      <div id="admin-requests-list" class="space-y-2.5"></div>
+    </div>
+
+    <!-- الوكالات -->
+    <div id="sec-admin-agencies" class="hidden space-y-3">
+      <div id="admin-agencies-list" class="space-y-2.5"></div>
+    </div>
+
+    <!-- البلاغات -->
     <div id="sec-admin-reports" class="hidden space-y-3">
       <div id="admin-reports-list" class="space-y-2.5"></div>
     </div>
 
-    <!-- 6. قسم الرسائل الإدارية -->
+    <!-- الرسائل الإدارية -->
     <div id="sec-admin-broadcast" class="hidden royal-card rounded-2xl p-4 space-y-3">
       <h3 class="text-sm font-black text-[#FFD700]">📢 إرسال تنبيه إداري داخل غرفة</h3>
-      <div>
-        <label class="block text-xs text-purple-200 mb-1">اختر الغرفة:</label>
-        <select id="broadcast-room-sel" class="w-full bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none"></select>
-      </div>
-      <div>
-        <label class="block text-xs text-purple-200 mb-1">نص الرسالة الإدارية:</label>
-        <input id="broadcast-msg-inp" type="text" placeholder="اكتب رسالتك الإدارية للغرفة..." class="w-full bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-      </div>
+      <select id="broadcast-room-sel" class="w-full bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none"></select>
+      <input id="broadcast-msg-inp" type="text" placeholder="اكتب رسالتك الإدارية للغرفة..." class="w-full bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
       <button type="button" onclick="sendAdminBroadcast()" class="w-full py-2.5 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">إرسال التنبيه الآن 🚀</button>
     </div>
 
@@ -283,17 +267,15 @@
       };
 
       window.switchAdminTab = function (tabName) {
-        var tabs = ['rooms', 'requests', 'agencies', 'users', 'reports', 'broadcast'];
+        var tabs = ['users', 'rooms', 'requests', 'agencies', 'reports', 'broadcast'];
         tabs.forEach(function (t) {
           var sec = document.getElementById('sec-admin-' + t);
           var btn = document.getElementById('tab-btn-' + t);
           if (sec) sec.classList.toggle('hidden', t !== tabName);
           if (btn) {
-            if (t === tabName) {
-              btn.className = 'py-2 px-1 rounded-xl text-[11px] font-black gold-gradient text-[#1A0833]';
-            } else {
-              btn.className = 'py-2 px-1 rounded-xl text-[11px] font-black text-purple-200';
-            }
+            btn.className = (t === tabName)
+              ? 'py-2 px-1 rounded-xl text-[11px] font-black gold-gradient text-[#1A0833]'
+              : 'py-2 px-1 rounded-xl text-[11px] font-black text-purple-200';
           }
         });
       };
@@ -334,7 +316,7 @@
           }, { merge: true }).catch(function () {});
         }
         if (amtInp) amtInp.value = '';
-        alert('تم تسجيل ' + amt.toLocaleString() + ' ماسة بنجاح 💎');
+        alert('تمت إضافة ' + amt.toLocaleString() + ' ماسة بنجاح 💎');
       };
 
       function updateStats() {
@@ -382,8 +364,8 @@
         var target = rawTarget.toLowerCase();
         var amt = parseInt((amtInp && amtInp.value) || '0', 10);
         if (!rawTarget || !amt || amt <= 0) {
-          showCoinStatus('أدخل ID أو إيميل المستخدم وعدد الكوينز', true);
-          return alert('أدخل ID أو إيميل المستخدم وعدد الكوينز');
+          showCoinStatus('أدخل ID المستخدم وعدد الكوينزات', true);
+          return alert('أدخل ID المستخدم وعدد الكوينزات');
         }
 
         var found = usersCache.find(function (u) {
@@ -418,26 +400,7 @@
         }
 
         if (amtInp) amtInp.value = '';
-        alert('تم تحديث رصيد الكوينز إلى ' + nextCoins.toLocaleString());
-      };
-
-      window.assignHostToAgency = function () {
-        var name = String((document.getElementById('assign-host-name') && document.getElementById('assign-host-name').value) || '').trim();
-        var email = normEmail(document.getElementById('assign-host-email') && document.getElementById('assign-host-email').value);
-        var agencyId = String((document.getElementById('assign-agency-sel') && document.getElementById('assign-agency-sel').value) || 'default');
-        if (!name || !email) {
-          return alert('أدخل اسم المضيف وإيميله');
-        }
-        if (db) {
-          db.collection('agency_hosts').add({
-            agencyId: agencyId,
-            name: name,
-            email: email,
-            createdAt: Date.now()
-          }).then(function () {
-            alert('تم تثبيت المضيف بنجاح ✅');
-          }).catch(function () {});
-        }
+        alert('تم تحديث رصيد الكوينزات إلى ' + nextCoins.toLocaleString());
       };
 
       window.sendAdminBroadcast = function () {
@@ -493,12 +456,6 @@
         db.collection('agencies').onSnapshot(function (snap) {
           agenciesCache = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data() || {}); });
           updateStats();
-          var aSel = document.getElementById('assign-agency-sel');
-          if (aSel) {
-            aSel.innerHTML = agenciesCache.length
-              ? agenciesCache.map(function (a) { return '<option value="' + a.id + '">' + (a.name || a.id) + '</option>'; }).join('')
-              : '<option value="main-agency">الوكالة الرئيسية</option>';
-          }
           var aList = document.getElementById('admin-agencies-list');
           if (aList) {
             aList.innerHTML = agenciesCache.length
