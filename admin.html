@@ -381,10 +381,15 @@
           return alert('لم يتم العثور على المستخدم');
         }
         var nextCoins = Math.max(0, Number(found.coins || 0) + (sign * amt));
+        var nowTs = Date.now();
         found.coins = nextCoins;
+        found.updatedAt = nowTs;
         renderUsersAdmin();
         if (db && found.id) {
-          db.collection('users').doc(String(found.id)).set({ coins: nextCoins }, { merge: true }).catch(function () {});
+          db.collection('users').doc(String(found.id)).set({
+            coins: nextCoins,
+            updatedAt: nowTs
+          }, { merge: true }).catch(function () {});
         }
         if (amtInp) amtInp.value = '';
         alert('تم تحديث رصيد الكوينز إلى ' + nextCoins.toLocaleString());
