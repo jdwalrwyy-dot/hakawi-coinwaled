@@ -108,7 +108,6 @@
     });
   }
 
-  // تسجيل وتحديث وجود المستخدم داخل غرفة أو خروجه منها في Firestore
   window.setHikawiUserRoomPresence = function (roomId, roomTitle) {
     var uid = String((window.currentUser && window.currentUser.id) || '').trim();
     var database = getDb();
@@ -238,4 +237,153 @@
 
         '<div class="grid grid-cols-2 gap-2 pt-1">' +
           '<button type="button" onclick="blockInspectedFromCard()" class="py-2 rounded-xl bg-red-600/85 text-white text-xs font-black">🚫 حظر</button>' +
-          '<button type="button" onclick="reportInspectedFromCard()" class="py-2 rounded-xl bg-amber-5
+          '<button type="button" onclick="reportInspectedFromCard()" class="py-2 rounded-xl bg-amber-500/25 border border-amber-400/50 text-amber-200 text-xs font-black">🚩 إبلاغ</button>' +
+        '</div>' +
+      '</div>';
+
+    modal.classList.remove('hidden');
+  }
+
+  window.openInspectedUserCard = function (userObj) {
+    if (!userObj || (!userObj.id && !userObj.name)) return;
+    loadRelState();
+    currentTarget = {
+      id: String(userObj.id || ('u_' + userObj.name)),
+      name: userObj.name || ('عضو ' + userObj.id),
+      av: userObj.av || '👑',
+      photo: userObj.photo || '',
+      bio: userObj.bio || 'عضو في حكاوي كوين ✨',
+      currentRoomId: userObj.currentRoomId || '',
+      currentRoomTitle: userObj.currentRoomTitle || ''
+    };
+    renderCard();
+    refreshTargetPresenceFromFirestore(currentTarget);
+  };
+
+  window.trackInspectedUserRoom = function () {
+    if (!currentTarget || !currentTarget.currentRoomId) return;
+    var rid = currentTarget.currentRoomId;
+    window.closeInspectedUserCard();
+    if (typeof window.switchTab === 'function') {
+      window.switchTab('rooms');
+    }
+    if (typeof window.openRoomModal === 'function') {
+      window.openRoomModal(rid);
+    } else {
+      alert('📍 جاري الانتقال إلى الغرفة #' + rid);
+    }
+  };
+
+  window.closeInspectedUserCard = function () {
+    var modal = document.getElementById('hikawi-user-card-modal');
+    if (modal) modal.classList.add('hidden');
+    currentTarget = null;
+  };
+
+  window.copyInspectedUserId = function (uid) {
+    var val = String(uid || '').trim();
+    if (!val) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(val).then(function () {
+        alert('تم نسخ الـ ID: ' + val + ' ✅');
+      }).catch(function () {
+        prompt('انسخ الـ ID:', val);
+      });
+    } else {
+      prompt('انسخ الـ ID:', val);
+    }
+  };
+
+  window.toggleFollowInspectedUser = function () {
+    if (!currentTarget) return;
+    loadRelState();
+    var bucket = getUserBucket();
+    var tid = String(currentTarget.id);
+    var idx = bucket.following.indexOf(tid);
+    if (idx === -1) {
+      bucket.following.push(tid);
+    } else {
+      bucket.following.splice(idx, 1);
+    }
+    saveRelState();
+    renderCard();
+  };
+
+  window.toggleAddFriendInspectedUser = function () {
+    if (!currentTarget) return;
+    loadRelState();
+    var bucket = getUserBucket();
+    var tid = String(currentTarget.id);
+    if (bucket.friends.indexOf(tid) !== -1) return;
+
+    var reqIdx = bucket.requests.indexOf(tid);
+    if (reqIdx === -1) {
+      bucket.requests.push(tid);
+      saveRelState();
+      renderCard();
+      alert('تم إرسال طلب صداقة إلى ' + currentTarget.name + ' 🤝');
+    } else {
+      bucket.requests.splice(reqIdx, 1);
+      saveRelState();
+      renderCard();
+      alert('تم إلغاء طلب الصداقة');
+    }
+  };
+
+  window.sendGiftToInspectedUser = function () {
+    if (!currentTarget) return;
+    var target = currentTarget;
+    window.closeInspectedUserCard();
+    if (typeof window.openRoomGiftModal === 'function') {
+      window.openRoomGiftModal(window.activeRoomId || 111);
+      if (typeof window.selectGiftTarget === 'function') {
+        window.selectGiftTarget(target.id);
+      }
+    } else {
+      alert('🎁 إرسال هدية إلى ' + target.name + ' (ID: ' + target.id + ')');
+    }
+  };
+
+  window.openDmWithInspectedUser = function () {
+    if (!currentTarget) return;
+    var target = currentTarget;
+    window.closeInspectedUserCard();
+    if (typeof window.switchTab === 'function') {
+      window.switchTab('messages');
+    }
+    if (typeof window.openPrivateChat === 'function') {
+      window.openPrivateChat(target.id, target.name, target.av);
+    } else {
+      alert('💬 فتح الرسائل الخاصة مع ' + target.name + ' (ID: ' + target.id + ')');
+    }
+  };
+
+  window.blockInspectedFromCard = function () {
+    if (!currentTarget) return;
+    if (typeof window.openOtherUserProfile === 'function' && typeof window.toggleBlockInspectedUser === 'function') {
+      window.openOtherUserProfile(currentTarget);
+      window.closeOtherUserModal();
+      window.toggleBlockInspectedUser();
+      window.closeInspectedUserCard();
+    } else {
+      alert('تم حظر ' + currentTarget.name + ' 🚫');
+      window.closeInspectedUserCard();
+    }
+  };
+
+  window.reportInspectedFromCard = function () {
+    if (!currentTarget) return;
+    if (typeof window.openOtherUserProfile === 'function' && typeof window.openReportInspectedUser === 'function') {
+      var target = currentTarget;
+      window.closeInspectedUserCard();
+      window.openOtherUserProfile(target);
+      window.closeOtherUserModal();
+      window.openReportInspectedUser();
+    } else {
+      alert('تم فتح نموذج الإبلاغ عن ' + currentTarget.name + ' 🚩');
+      window.closeInspectedUserCard();
+    }
+  };
+
+  loadRelState();
+})();
