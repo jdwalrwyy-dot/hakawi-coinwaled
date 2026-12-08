@@ -193,6 +193,8 @@
     var modal = ensureModalContainer();
     var bucket = getUserBucket();
     var tid = String(currentTarget.id);
+    var myId = getActiveUserId();
+    var isSelf = String(tid) === String(myId);
 
     var isFollowing = bucket.following.indexOf(tid) !== -1;
     var isFriend = bucket.friends.indexOf(tid) !== -1;
@@ -203,9 +205,10 @@
       ? (currentTarget.isSpeaking ? ' • 🎙️ متحدث الآن' : ' • 🎧 مستمع')
       : '';
 
+    var followBtnLabel = isFollowing ? '✓ إلغاء المتابعة' : '➕ متابعة';
     var friendBtnLabel = isFriend
-      ? '✅ صديق'
-      : (isRequested ? '⏳ تم الإرسال' : '➕ إضافة صديق');
+      ? '✅ إلغاء الصداقة'
+      : (isRequested ? '⏳ إلغاء الطلب' : '➕ إضافة صديق');
 
     var mutualsHtml = mutuals.length
       ? mutuals.map(function (m) {
@@ -244,13 +247,20 @@
             : '<span class="px-2.5 py-1 rounded-xl bg-white/10 text-[10px] text-purple-300 shrink-0">خارج الغرف</span>') +
         '</div>' +
 
+        (isSelf
+          ? '<div class="py-2.5 rounded-xl bg-white/5 border border-white/10 text-center text-[11px] text-purple-200 font-bold">هذا حسابك أنت 👑</div>'
+          : (
         '<div class="grid grid-cols-2 gap-2">' +
           '<button type="button" onclick="toggleFollowInspectedUser()" class="py-2 rounded-xl text-xs font-black border ' +
             (isFollowing ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'bg-[#260B47] border-[#FFD700]/45 text-[#FFD700]') + '">' +
-            (isFollowing ? '✓ متابَع' : '➕ متابعة') +
+            followBtnLabel +
           '</button>' +
           '<button type="button" onclick="toggleAddFriendInspectedUser()" class="py-2 rounded-xl text-xs font-black border ' +
-            (isFriend ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'gold-gradient border-[#FFD700] text-[#1A0833]') + '">' +
+            (isFriend
+              ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+              : (isRequested
+                ? 'bg-amber-500/15 border-amber-400/60 text-amber-200'
+                : 'gold-gradient border-[#FFD700] text-[#1A0833]')) + '">' +
             friendBtnLabel +
           '</button>' +
         '</div>' +
@@ -271,7 +281,8 @@
         '<div class="grid grid-cols-2 gap-2 pt-1">' +
           '<button type="button" onclick="blockInspectedFromCard()" class="py-2 rounded-xl bg-red-600/85 text-white text-xs font-black">🚫 حظر</button>' +
           '<button type="button" onclick="reportInspectedFromCard()" class="py-2 rounded-xl bg-amber-500/25 border border-amber-400/50 text-amber-200 text-xs font-black">🚩 إبلاغ</button>' +
-        '</div>' +
+        '</div>'
+          )) +
       '</div>';
 
     modal.classList.remove('hidden');
@@ -334,14 +345,19 @@
     loadRelState();
     var bucket = getUserBucket();
     var tid = String(currentTarget.id);
+    var name = currentTarget.name || ('عضو ' + tid);
     var idx = bucket.following.indexOf(tid);
     if (idx === -1) {
       bucket.following.push(tid);
+      saveRelState();
+      renderCard();
+      alert('تمت متابعة ' + name + ' ✨');
     } else {
       bucket.following.splice(idx, 1);
+      saveRelState();
+      renderCard();
+      alert('تم إلغاء متابعة ' + name);
     }
-    saveRelState();
-    renderCard();
   };
 
   window.toggleAddFriendInspectedUser = function () {
@@ -349,14 +365,28 @@
     loadRelState();
     var bucket = getUserBucket();
     var tid = String(currentTarget.id);
-    if (bucket.friends.indexOf(tid) !== -1) return;
+    var name = currentTarget.name || ('عضو ' + tid);
+
+    // already friends -> unfriend
+    var friendIdx = bucket.friends.indexOf(tid);
+    if (friendIdx !== -1) {
+      if (!confirm('هل تريد إلغاء الصداقة مع ' + name + '؟')) return;
+      bucket.friends.splice(friendIdx, 1);
+      // also remove from following if you want strict separation; keep following independent
+      saveRelState();
+      renderCard();
+      alert('تم إلغاء الصداقة مع ' + name + ' ✅');
+      return;
+    }
 
     var reqIdx = bucket.requests.indexOf(tid);
     if (reqIdx === -1) {
       bucket.requests.push(tid);
+      // auto-accept for demo/local so button can become "إلغاء الصداقة" quickly if desired
+      // keep request state only; friendship accepted manually later
       saveRelState();
       renderCard();
-      alert('تم إرسال طلب صداقة إلى ' + currentTarget.name + ' 🤝');
+      alert('تم إرسال طلب صداقة إلى ' + name + ' 🤝');
     } else {
       bucket.requests.splice(reqIdx, 1);
       saveRelState();
@@ -369,14 +399,40 @@
     if (!currentTarget) return;
     var target = currentTarget;
     window.closeInspectedUserCard();
+
+    // داخل الغرفة الصوتية
+    if (typeof window.openGifts === 'function') {
+      if (typeof window.selectGiftTarget === 'function') {
+        // نحاول نلاقي المايك بتاع المستخدم لو موجود
+        var micIdx = -1;
+        if (window.roomMics && Array.isArray(window.roomMics)) {
+          for (var i = 0; i < window.roomMics.length; i++) {
+            var slot = window.roomMics[i];
+            if (slot && slot.user && String(slot.user.id) === String(target.id)) {
+              micIdx = i;
+              break;
+            }
+          }
+        }
+        if (micIdx >= 0) {
+          window.selectGiftTarget('mic', micIdx, target.name);
+        } else {
+          window.selectGiftTarget('user', target.id, target.name);
+        }
+      }
+      window.openGifts();
+      return;
+    }
+
     if (typeof window.openRoomGiftModal === 'function') {
       window.openRoomGiftModal(window.activeRoomId || 111);
       if (typeof window.selectGiftTarget === 'function') {
         window.selectGiftTarget(target.id);
       }
-    } else {
-      alert('🎁 إرسال هدية إلى ' + target.name + ' (ID: ' + target.id + ')');
+      return;
     }
+
+    alert('🎁 إرسال هدية إلى ' + target.name + ' (ID: ' + target.id + ')');
   };
 
   window.openDmWithInspectedUser = function () {
