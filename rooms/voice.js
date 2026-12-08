@@ -1,22 +1,32 @@
 (function () {
   'use strict';
 
-  /*
-    صوت حقيقي للغرف الصوتية (WebRTC)
-    - كل من يجلس على مايك (من micSlots في Firestore) يرسل صوته.
-    - كل من في الغرفة يسمع المتحدثين.
-    - الإشارات (offer/answer/ice) تمر عبر Firestore: voice_rooms/{roomId}/members و signals
-    - الملف يتعلق بدوال games.js الموجودة: enterRoom / leaveRoom / toggleMute (بدون تعديل games.js)
-  */
-
   var ICE_CONFIG = window.HIKAWI_RTC_CONFIG || {
-    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      {
+        urls: 'turn:openrelay.metered.ca:80',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      }
+    ]
   };
   var HEARTBEAT_MS = 20000;
   var STALE_MS = 60000;
   var micAlertShown = false;
 
-  var S = null; // الجلسة الحالية
+  var S = null;
 
   function getDb() {
     try {
@@ -46,15 +56,17 @@
     return s.db.collection('voice_rooms').doc(String(s.roomId));
   }
 
-  /* ---------- الدخول والخروج ---------- */
-
   function join(roomId) {
+    if (!roomId) return;
     if (S && String(S.roomId) === String(roomId)) return;
     leave();
 
     var database = getDb();
     var uid = myUid();
-    if (!database || !uid || !window.RTCPeerConnection) return;
+    if (!database || !uid || !window.RTCPeerConnection) {
+      log('missing deps', { hasDb: !!database, uid: uid, hasRtc: !!window.RTCPeerConnection });
+      return;
+    }
 
     var s = {
       db: database,
@@ -83,11 +95,13 @@
     }).catch(function (e) { log('member set', e && e.message); });
 
     s.hb = setInterval(function () {
+      if (S !== s) return;
       base.collection('members').doc(s.peerId).set({ lastSeen: Date.now() }, { merge: true }).catch(function () {});
       reconcile(s);
     }, HEARTBEAT_MS);
 
     s.unsubs.push(base.collection('members').onSnapshot(function (snap) {
+      if (S !== s) return;
       var members = {};
       snap.forEach(function (d) {
         var m = d.data() || {};
@@ -99,13 +113,17 @@
     }, function (e) { log('members listener', e && e.message); }));
 
     s.unsubs.push(base.collection('signals').where('to', '==', s.peerId).onSnapshot(function (snap) {
+      if (S !== s) return;
       snap.docChanges().forEach(function (ch) {
         if (ch.type !== 'added') return;
         var d = ch.doc.data() || {};
-        try { ch.doc.ref.delete(); } catch (e) {}
-        if (S !== s) return;
-        if (Number(d.ts || 0) < s.joinedAt - 5000) return;
-        handleSignal(s, d);
+        if (Number(d.ts || 0) < s.joinedAt - 5000) {
+          ch.doc.ref.delete().catch(function () {});
+          return;
+        }
+        handleSignal(s, d, function () {
+          ch.doc.ref.delete().catch(function () {});
+        });
       });
     }, function (e) { log('signals listener', e && e.message); }));
 
@@ -144,8 +162,6 @@
       baseRef(s).collection('members').doc(s.peerId).delete().catch(function () {});
     } catch (e) {}
   }
-
-  /* ---------- المايك ---------- */
 
   function startMic(s) {
     if (s.micPending || s.localTrack) return;
@@ -198,8 +214,6 @@
     if (S && S.localTrack) S.localTrack.enabled = !isMuted();
   }
 
-  /* ---------- الاتصالات ---------- */
-
   function reconcile(s) {
     if (S !== s) return;
     var now = Date.now();
@@ -219,7 +233,7 @@
 
     Object.keys(s.pcs).forEach(function (pid) {
       var e = s.pcs[pid];
-      if (!needed[pid] && now - e.createdAt > 10000) closePc(s, pid);
+      if (!needed[pid] && now - e.createdAt > 15000) closePc(s, pid);
     });
   }
 
@@ -246,7 +260,7 @@
       var st = pc.connectionState;
       if (st === 'failed' || st === 'closed') {
         closePc(s, pid);
-        setTimeout(function () { reconcile(s); }, 3000);
+        setTimeout(function () { if (S === s) reconcile(s); }, 3000);
       }
     };
 
@@ -317,11 +331,12 @@
     });
   }
 
-  function handleSignal(s, d) {
+  function handleSignal(s, d, done) {
+    var ack = typeof done === 'function' ? done : function () {};
     var from = d.from;
-    if (!from || !d.type) return;
+    if (!from || !d.type) { ack(); return; }
     var payload;
-    try { payload = JSON.parse(d.data); } catch (err) { return; }
+    try { payload = JSON.parse(d.data); } catch (err) { ack(); return; }
 
     if (d.type === 'offer') {
       var e = ensurePc(s, from);
@@ -332,7 +347,10 @@
           return e.pc.createAnswer();
         })
         .then(function (answer) { return e.pc.setLocalDescription(answer); })
-        .then(function () { sendSignal(s, from, 'answer', JSON.stringify(e.pc.localDescription)); })
+        .then(function () {
+          sendSignal(s, from, 'answer', JSON.stringify(e.pc.localDescription));
+          ack();
+        })
         .catch(function (err) { log('answer', err && err.message); });
       return;
     }
@@ -342,18 +360,23 @@
 
     if (d.type === 'answer') {
       entry.pc.setRemoteDescription(payload)
-        .then(function () { entry.remoteSet = true; flushIce(entry); })
+        .then(function () {
+          entry.remoteSet = true;
+          flushIce(entry);
+          ack();
+        })
         .catch(function (err) { log('set answer', err && err.message); });
     } else if (d.type === 'ice') {
       if (entry.remoteSet) {
-        entry.pc.addIceCandidate(payload).catch(function () {});
+        entry.pc.addIceCandidate(payload).then(ack).catch(function () {});
       } else {
         entry.pendingIce.push(payload);
+        ack();
       }
+    } else {
+      ack();
     }
   }
-
-  /* ---------- الربط مع games.js (بدون تعديله) ---------- */
 
   function installHooks() {
     if (typeof window.enterRoom !== 'function' || typeof window.leaveRoom !== 'function') return false;
@@ -364,7 +387,7 @@
       var result = origEnter.apply(this, arguments);
       try {
         var screen = document.getElementById('room-screen');
-        if (screen && !screen.classList.contains('hidden')) join(roomId);
+        if (!screen || !screen.classList.contains('hidden')) join(roomId);
       } catch (e) { log('join hook', e && e.message); }
       return result;
     };
@@ -392,7 +415,7 @@
     var tries = 0;
     var timer = setInterval(function () {
       tries += 1;
-      if (installHooks() || tries > 30) clearInterval(timer);
+      if (installHooks() || tries > 40) clearInterval(timer);
     }, 300);
   }
 
