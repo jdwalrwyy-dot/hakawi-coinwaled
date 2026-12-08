@@ -1,246 +1,106 @@
-(function () {
-  'use strict';
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>حكاوي كوين</title>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <title>حكاوي كوين | Hikawi Queen</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&display=swap" rel="stylesheet" />
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet">
   <style>
-    body {
-      font-family: 'Cairo', sans-serif;
-      background: #0A0314;
-      color: #FFFFFF;
-      min-height: 100dvh;
-      overflow-x: hidden;
-    }
-    input, textarea {
-      user-select: text;
-      -webkit-user-select: text;
-    }
-    .gold-gradient {
-      background: linear-gradient(135deg, #FFD700 0%, #F59E0B 55%, #D97706 100%);
-    }
-    .royal-card {
-      background: linear-gradient(145deg, rgba(36, 10, 69, 0.95), rgba(16, 4, 34, 0.98));
-    }
-    @keyframes micPulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.65); }
-      50% { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
-    }
-    .mic-hit {
-      animation: micPulse 1.3s infinite;
-    }
+    * { font-family: 'Cairo', sans-serif; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { background: #0D041A; color: #fff; margin: 0; overflow-x: hidden; user-select: none; }
+    input, textarea { user-select: text; -webkit-user-select: text; }
+    .gold-gradient { background: linear-gradient(135deg, #FFD700, #F5B82E, #D99B16); }
+    .gold-text { background: linear-gradient(180deg, #FFF5B8, #FFD700, #D99614); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .royal-card { background: linear-gradient(145deg, rgba(42,13,78,.92), rgba(20,6,40,.97)); border: 1px solid rgba(245,184,46,.35); }
+    .gold-glow { box-shadow: 0 0 16px rgba(255,215,0,.4); }
+    @keyframes targetHit { 0%,100%{transform:scale(1)} 50%{transform:scale(1.25);box-shadow:0 0 22px #FFD700} }
+    .mic-hit { animation: targetHit .6s ease 2; }
+    ::-webkit-scrollbar { display: none; }
   </style>
 </head>
-<body class="max-w-md mx-auto min-h-[100dvh] flex flex-col bg-[#0A0314] text-white">
+<body class="flex justify-center">
+  <div id="app" class="w-full max-w-md h-[100dvh] relative flex flex-col bg-[#0D041A] overflow-hidden">
 
-  <header class="sticky top-0 z-30 bg-[#140426]/95 backdrop-blur border-b border-[#FFD700]/30 px-3 py-2.5 flex items-center justify-between gap-2">
-    <div class="flex items-center gap-2 min-w-0">
-      <img src="welcome.png" alt="حكاوي كوين" class="w-9 h-9 rounded-xl object-cover border border-[#FFD700]/60 shrink-0" onerror="this.style.display='none'" />
-      <div class="min-w-0">
-        <div class="text-sm font-black text-[#FFD700] truncate">حكاوي كوين</div>
-        <div id="header-user-badge" class="text-[10px] text-purple-200 truncate">مرحباً بك</div>
+    <div id="auth-container" class="hidden fixed inset-0 z-50 bg-[#0B0217]/95 backdrop-blur-md flex items-center justify-center p-4">
+      <div class="royal-card w-full max-w-sm rounded-3xl p-6 text-center space-y-4 border-2 border-[#FFD700]/60 shadow-2xl relative overflow-hidden">
+        <img src="welcome.png" onerror="this.style.display='none'" class="w-28 h-28 mx-auto rounded-2xl object-contain bg-[#16062C]/80 p-1 border-2 border-[#FFD700] shadow-lg" />
+        <div class="space-y-1">
+          <h2 class="text-xl font-black gold-text">مرحباً بك في حكاوي كوين 👑</h2>
+          <p class="text-xs text-purple-200 leading-5">سجّل دخولك بحساب جوجل لاستلام ID الخاص بك وحفظ حسابك وكوينزك</p>
+        </div>
+
+        <button type="button" id="welcome-google-signin-btn" onclick="signInWithGoogleHikawi()" class="w-full py-3 px-4 rounded-2xl bg-white text-[#1A0833] font-black text-sm flex items-center justify-center gap-2.5 shadow-lg active:scale-95 transition">
+          <span class="text-lg">🔐</span>
+          <span>تسجيل الدخول بحساب جوجل</span>
+        </button>
+
+        <p id="welcome-login-status" class="text-[11px] text-purple-300/80">دخول سريع وآمن بضغطة واحدة ✨</p>
       </div>
     </div>
-    <div class="flex items-center gap-1.5 shrink-0">
-      <div id="header-coins-display" class="px-2.5 py-1 rounded-xl bg-black/40 border border-[#FFD700]/40 text-xs font-black text-[#FFD700]">
-        🪙 0
-      </div>
-      <button type="button" onclick="if (typeof openCreateRoom === 'function') openCreateRoom();" class="px-2.5 py-1 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">
-        + غرفة
-      </button>
+
+    <div id="main-app" class="flex-1 flex flex-col h-[100dvh]">
+      <header class="px-3 py-2 bg-[#16062C] border-b border-[#F5B82E]/25 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <img src="welcome.png" onerror="this.style.display='none'" class="w-9 h-9 rounded-full object-contain bg-[#0D041A] p-0.5 border border-[#FFD700]" />
+          <div>
+            <h1 class="text-sm font-black gold-text">حكاوي كوين</h1>
+            <p id="u-id" class="text-[10px] text-purple-300">ID: ---</p>
+          </div>
+        </div>
+        <button type="button" onclick="addCoins()" class="bg-[#260B47] border border-[#FFD700]/40 px-2.5 py-1 rounded-full text-xs font-black text-[#FFD700]">
+          🪙 <span id="u-coins">0</span> +
+        </button>
+      </header>
+
+      <main class="flex-1 overflow-y-auto pb-20 px-3 pt-2.5">
+        <section id="tab-rooms" class="tab-sec space-y-2.5">
+          <div class="flex justify-between items-center">
+            <span class="text-xs font-black text-[#FFD700]">🎙️ الغرف الصوتية</span>
+            <button type="button" onclick="openCreateRoom()" class="px-3.5 py-1.5 rounded-xl gold-gradient text-[#1A0833] text-xs font-black gold-glow">+ إنشاء غرفة</button>
+          </div>
+          <div id="rooms-grid" class="grid grid-cols-2 gap-2.5"></div>
+        </section>
+
+        <section id="tab-live" class="tab-sec hidden space-y-2.5"></section>
+        <section id="tab-moments" class="tab-sec hidden space-y-2.5"></section>
+        <section id="tab-games" class="tab-sec hidden space-y-2.5"></section>
+        <section id="tab-messages" class="tab-sec hidden space-y-2.5"></section>
+
+        <section id="tab-profile" class="tab-sec hidden space-y-2.5">
+          <div id="google-login-box" class="royal-card rounded-2xl p-3.5 space-y-2 border border-[#FFD700]/40">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-black text-[#FFD700]">حساب Google</span>
+              <span id="google-user-email-badge" class="text-[10px] text-purple-300">غير مسجل</span>
+            </div>
+            <button type="button" id="google-signin-btn" onclick="signInWithGoogleHikawi()" class="w-full py-2.5 px-4 rounded-xl bg-white text-[#1A0833] font-black text-xs flex items-center justify-center gap-2 shadow active:scale-95 transition">
+              <span>🔐</span>
+              <span>تسجيل الدخول بحساب جوجل</span>
+            </button>
+          </div>
+
+          <div id="admin-profile-entry" class="hidden">
+            <a href="admin.html" class="w-full py-3 px-4 rounded-2xl gold-gradient text-[#1A0833] font-black text-sm flex items-center justify-between shadow-lg border border-yellow-200/70 active:scale-95 transition">
+              <span class="flex items-center gap-2">
+                <span class="text-xl">👑</span>
+                <span>لوحة تحكم الإدارة</span>
+              </span>
+              <span class="text-xs bg-[#1A0833]/15 px-2.5 py-1 rounded-xl">دخول ⚡</span>
+            </a>
+          </div>
+        </section>
+      </main>
+
+      <nav class="fixed bottom-0 w-full max-w-md bg-[#140526] border-t border-[#F5B82E]/30 py-1.5 grid grid-cols-6 z-40">
+        <button type="button" data-tab="rooms" onclick="switchTab('rooms',this)" class="nav-b flex flex-col items-center text-[#FFD700]"><span class="text-lg">🎙️</span><span class="text-[9px] font-bold">الغرف</span></button>
+        <button type="button" data-tab="live" onclick="switchTab('live',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">📹</span><span class="text-[9px] font-bold">مباشر</span></button>
+        <button type="button" data-tab="moments" onclick="switchTab('moments',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">📸</span><span class="text-[9px] font-bold">لحظات</span></button>
+        <button type="button" data-tab="games" onclick="switchTab('games',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">🎮</span><span class="text-[9px] font-bold">ألعاب</span></button>
+        <button type="button" data-tab="messages" onclick="switchTab('messages',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">💬</span><span class="text-[9px] font-bold">الرسائل</span></button>
+        <button type="button" data-tab="profile" onclick="switchTab('profile',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">👤</span><span class="text-[9px] font-bold">حسابي</span></button>
+      </nav>
     </div>
-  </header>
 
-  <main class="flex-1 p-3 pb-24 space-y-4">
-    <section id="tab-rooms" class="space-y-3">
-      <div id="rooms-grid" class="grid grid-cols-2 gap-2.5"></div>
-    </section>
-
-    <section id="tab-live" class="hidden space-y-3"></section>
-    <section id="tab-moments" class="hidden space-y-3"></section>
-    <section id="tab-games" class="hidden space-y-3"></section>
-    <section id="tab-messages" class="hidden space-y-3"></section>
-    <section id="tab-profile" class="hidden space-y-3"></section>
-  </main>
-
-  <nav class="fixed bottom-0 inset-x-0 z
-
-  function normalizeTargetUser(input) {
-    if (!input) return null;
-
-    if (typeof input === 'string' || typeof input === 'number') {
-      var rawId = String(input).trim();
-      if (!rawId) return null;
-      if (Array.isArray(window.rooms)) {
-        for (var i = 0; i < window.rooms.length; i++) {
-          var r = window.rooms[i];
-          if (r && r.host && String(r.host.id) === rawId) {
-            return {
-              id: String(r.host.id),
-              name: r.host.name || ('مضيف ' + rawId),
-              av: r.host.av || '👑',
-              bio: r.host.bio || 'مضيف الغرفة الصوتية ✨',
-              currentRoomId: String(r.id || ''),
-              currentRoomTitle: r.title || ''
-            };
-          }
-          if (r && Array.isArray(r.micSlots)) {
-            for (var m = 0; m < r.micSlots.length; m++) {
-              var slot = r.micSlots[m];
-              if (slot && slot.user && String(slot.user.id) === rawId) {
-                return {
-                  id: String(slot.user.id),
-                  name: slot.user.name || ('عضو ' + rawId),
-                  av: slot.user.av || '👤',
-                  bio: 'عضو في الغرفة الصوتية ✨',
-                  currentRoomId: String(r.id || ''),
-                  currentRoomTitle: r.title || '',
-                  isSpeaking: Boolean(slot.speaking)
-                };
-              }
-            }
-          }
-        }
-      }
-      return { id: rawId, name: 'عضو ' + rawId, av: '👤', bio: 'عضو في حكاوي كوين ✨' };
-    }
-
-    if (typeof input === 'object') {
-      var u = input.user && typeof input.user === 'object' ? input.user : input;
-      var id = String(u.id || u.uid || u.userId || u.targetId || '').trim();
-      var name = String(u.name || u.userName || u.displayName || '').trim();
-      if (!id && !name) return null;
-      return {
-        id: id || ('u_' + name),
-        name: name || ('عضو ' + id),
-        av: u.av || u.avatar || '👑',
-        photo: u.photo || u.photoURL || '',
-        bio: u.bio || 'عضو في حكاوي كوين ✨',
-        currentRoomId: u.currentRoomId || (window.activeRoomId ? String(window.activeRoomId) : ''),
-        currentRoomTitle: u.currentRoomTitle || '',
-        isSpeaking: Boolean(u.isSpeaking)
-      };
-    }
-
-    return null;
-  }
-
-  function forceFullUserCard(userData) {
-    var normalized = normalizeTargetUser(userData);
-    if (!normalized) return false;
-    if (typeof window.openInspectedUserCard === 'function') {
-      window.openInspectedUserCard(normalized);
-      var modal = document.getElementById('hikawi-user-card-modal');
-      if (modal) {
-        modal.classList.remove('hidden');
-        modal.style.zIndex = '9999';
-      }
-      return true;
-    }
-    return false;
-  }
-
-  function bindGlobalCardTriggers() {
-    var aliases = [
-      'openOtherUserModal',
-      'openUserProfileModal',
-      'showUserCard',
-      'openUserCard',
-      'inspectUser',
-      'openUserModal',
-      'openMomentAuthorCard',
-      'openLiveHostCard',
-      'openLiveViewerCard'
-    ];
-
-    aliases.forEach(function (fnName) {
-      window[fnName] = function (arg1, arg2, arg3) {
-        if (typeof arg1 === 'object' && arg1 !== null) {
-          forceFullUserCard(arg1);
-          return;
-        }
-        forceFullUserCard({
-          id: arg1,
-          name: arg2,
-          av: arg3
-        });
-      };
-    });
-
-    window.openRoomMicUserCard = function (slotIndex) {
-      var idx = Number(slotIndex);
-      var mics = Array.isArray(window.roomMics) ? window.roomMics : [];
-      var slot = mics[idx];
-      if (!slot || !slot.user) return;
-      forceFullUserCard({
-        id: slot.user.id,
-        name: slot.user.name,
-        av: slot.user.av,
-        isSpeaking: Boolean(slot.speaking)
-      });
-    };
-
-    window.openRoomHostCard = function (roomId) {
-      var targetId = String(roomId || window.activeRoomId || '111');
-      var room = Array.isArray(window.rooms)
-        ? window.rooms.find(function (r) { return r && String(r.id) === targetId; })
-        : null;
-      if (room && room.host) {
-        forceFullUserCard({
-          id: room.host.id || targetId,
-          name: room.host.name || ('مضيف ' + targetId),
-          av: room.host.av || '👑',
-          bio: room.host.bio || 'مضيف الغرفة الصوتية ✨',
-          currentRoomId: String(room.id),
-          currentRoomTitle: room.title || ''
-        });
-        return;
-      }
-      forceFullUserCard(targetId);
-    };
-
-    window.inspectRoomHost = window.openRoomHostCard;
-  }
-
-  document.addEventListener('click', function (ev) {
-    var target = ev.target && ev.target.closest ? ev.target.closest('[data-user-id], [data-inspect-user], .user-card-trigger, .moment-author, .live-host-trigger') : null;
-    if (!target) return;
-
-    var rawJson = target.getAttribute('data-inspect-user');
-    if (rawJson) {
-      try {
-        var parsed = JSON.parse(rawJson);
-        if (forceFullUserCard(parsed)) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          return;
-        }
-      } catch (e) {}
-    }
-
-    var uid = target.getAttribute('data-user-id');
-    if (uid) {
-      if (forceFullUserCard({
-        id: uid,
-        name: target.getAttribute('data-user-name') || '',
-        av: target.getAttribute('data-user-av') || ''
-      })) {
-        ev.preventDefault();
-        ev.stopPropagation();
-      }
-    }
-  }, true);
-
-  bindGlobalCardTriggers();
-  setTimeout(bindGlobalCardTriggers, 500);
-  setTimeout(bindGlobalCardTriggers, 1500);
-})();
+    <div id="modals-container"></div>
+  
