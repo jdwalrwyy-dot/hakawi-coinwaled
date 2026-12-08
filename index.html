@@ -1,5 +1,78 @@
 (function () {
   'use strict';
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>حكاوي كوين</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <style>
+    body {
+      font-family: 'Cairo', sans-serif;
+      background: #0A0314;
+      color: #FFFFFF;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+    input, textarea {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .gold-gradient {
+      background: linear-gradient(135deg, #FFD700 0%, #F59E0B 55%, #D97706 100%);
+    }
+    .royal-card {
+      background: linear-gradient(145deg, rgba(36, 10, 69, 0.95), rgba(16, 4, 34, 0.98));
+    }
+    @keyframes micPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.65); }
+      50% { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
+    }
+    .mic-hit {
+      animation: micPulse 1.3s infinite;
+    }
+  </style>
+</head>
+<body class="max-w-md mx-auto min-h-[100dvh] flex flex-col bg-[#0A0314] text-white">
+
+  <header class="sticky top-0 z-30 bg-[#140426]/95 backdrop-blur border-b border-[#FFD700]/30 px-3 py-2.5 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <img src="welcome.png" alt="حكاوي كوين" class="w-9 h-9 rounded-xl object-cover border border-[#FFD700]/60 shrink-0" onerror="this.style.display='none'" />
+      <div class="min-w-0">
+        <div class="text-sm font-black text-[#FFD700] truncate">حكاوي كوين</div>
+        <div id="header-user-badge" class="text-[10px] text-purple-200 truncate">مرحباً بك</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <div id="header-coins-display" class="px-2.5 py-1 rounded-xl bg-black/40 border border-[#FFD700]/40 text-xs font-black text-[#FFD700]">
+        🪙 0
+      </div>
+      <button type="button" onclick="if (typeof openCreateRoom === 'function') openCreateRoom();" class="px-2.5 py-1 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">
+        + غرفة
+      </button>
+    </div>
+  </header>
+
+  <main class="flex-1 p-3 pb-24 space-y-4">
+    <section id="tab-rooms" class="space-y-3">
+      <div id="rooms-grid" class="grid grid-cols-2 gap-2.5"></div>
+    </section>
+
+    <section id="tab-live" class="hidden space-y-3"></section>
+    <section id="tab-moments" class="hidden space-y-3"></section>
+    <section id="tab-games" class="hidden space-y-3"></section>
+    <section id="tab-messages" class="hidden space-y-3"></section>
+    <section id="tab-profile" class="hidden space-y-3"></section>
+  </main>
+
+  <nav class="fixed bottom-0 inset-x-0 z
 
   function normalizeTargetUser(input) {
     if (!input) return null;
