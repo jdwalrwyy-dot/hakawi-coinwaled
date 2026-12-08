@@ -25,6 +25,7 @@
     .gold-gradient {
       background: linear-gradient(135deg, #FFD700, #F59E0B);
     }
+    input, textarea { user-select: text; }
   </style>
 </head>
 <body class="p-3 md:p-6 max-w-5xl mx-auto">
@@ -33,13 +34,16 @@
     <div class="royal-card w-full max-w-sm rounded-3xl p-6 text-center space-y-4 border-2 border-[#FFD700]/50 shadow-2xl">
       <div class="w-16 h-16 mx-auto rounded-full gold-gradient text-[#1A0833] flex items-center justify-center text-3xl font-black shadow-lg">👑</div>
       <h1 class="text-xl font-black text-[#FFD700]">لوحة تحكم حكاوي كوين</h1>
-      <p class="text-xs text-purple-200">مخفية ومقصورة على حسابات الإدارة المعتمدة فقط</p>
+      <p class="text-xs text-purple-200 leading-5">الدخول مسموح فقط لحسابات الإدارة المعتمدة عبر تسجيل دخول Google الحقيقي</p>
 
-      <input id="admin-email-inp" type="email" value="jdwalrwyy@gmail.com" placeholder="البريد الإلكتروني للأدمن..." class="w-full bg-[#140426] border border-[#FFD700]/40 rounded-xl px-4 py-2.5 text-center text-sm text-white outline-none" />
-      <input id="admin-pass-inp" type="password" placeholder="كلمة مرور الإدارة (اختياري للإيميل المعتمد)..." class="w-full bg-[#140426] border border-[#FFD700]/40 rounded-xl px-4 py-2.5 text-center text-sm text-white outline-none" />
+      <button id="admin-google-btn" type="button" onclick="loginAdminWithGoogle()" class="w-full py-3 px-4 rounded-xl gold-gradient text-[#1A0833] font-black text-sm flex items-center justify-center gap-2 shadow-lg active:scale-95 transition">
+        <span>🔐</span>
+        <span>تسجيل الدخول بحساب الإدارة (Google)</span>
+      </button>
 
-      <button id="admin-login-btn" type="button" onclick="checkAdminLogin()" class="w-full py-3 rounded-xl gold-gradient text-[#1A0833] font-black text-sm shadow-lg active:scale-95 transition">دخول لوحة التحكم 🚀</button>
+      <p id="login-status" class="text-xs text-purple-300">بانتظار التحقق من حساب الإدارة...</p>
       <p id="login-err" class="hidden text-xs text-red-400 font-bold">غير مصرح بهذا الحساب ❌</p>
+      <a href="index.html" class="inline-block text-xs text-purple-300 underline pt-1">العودة إلى التطبيق</a>
     </div>
   </div>
 
@@ -62,9 +66,203 @@
     <div class="royal-card rounded-2xl p-4 space-y-3 border border-[#FFD700]/50">
       <div class="flex items-center justify-between">
         <h2 class="text-sm font-black text-[#FFD700]">🪙 إضافة أو خصم كوينزات للمستخدم</h2>
-        <span class="text-[11px] text-purple-300">يحدّث رصيد الكوينز في التطبيق مباشرة</span>
+        <span class="text-[11px] text-purple-300">يحدّث رصيد الكوينز في Firestore مباشرة</span>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <input id="coin-target-inp" type="text" placeholder="ID المستخدم (مثلاً 111)..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
         <input id="coin-amount-inp" type="number" min="1" placeholder="عدد الكوينزات (مثلاً 500)..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-        <div class="grid grid-cols-2
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="adjustUserCoins('add')" class="py-2 px-3 rounded-xl bg-emerald-500 text-[#0B0217] font-black text-xs active:scale-95 transition">+ إضافة</button>
+          <button type="button" onclick="adjustUserCoins('sub')" class="py-2 px-3 rounded-xl bg-rose-500 text-white font-black text-xs active:scale-95 transition">- خصم</button>
+        </div>
+      </div>
+      <p id="coin-op-msg" class="text-xs text-purple-200"></p>
+    </div>
+
+    <div class="royal-card rounded-2xl p-4 space-y-3 border border-[#FFD700]/30">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-black text-[#FFD700]">👥 أحدث المستخدمين</h2>
+        <button type="button" onclick="loadRecentUsers()" class="px-3 py-1 rounded-lg bg-white/10 text-xs font-bold">تحديث</button>
+      </div>
+      <div id="admin-users-list" class="space-y-2 text-xs text-purple-100">جاري التحميل...</div>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      var ADMIN_EMAILS = [
+        'jdwalrwyy@gmail.com',
+        'waledwwwz41@gmail.com'
+      ];
+
+      var HIKAWI_FIREBASE_CONFIG = {
+        apiKey: "AIzaSyD-gSaq6GIuHeVUO-ZVLT3qBO-zPMouRtU",
+        authDomain: "waled-8d03c.firebaseapp.com",
+        projectId: "waled-8d03c",
+        storageBucket: "waled-8d03c.firebasestorage.app",
+        messagingSenderId: "687999441241",
+        appId: "1:687999441241:web:9d3f1ff22720a91a63d448",
+        measurementId: "G-W1F3F7T39J"
+      };
+
+      if (window.firebase && firebase.apps && !firebase.apps.length) {
+        firebase.initializeApp(HIKAWI_FIREBASE_CONFIG);
+      }
+
+      var auth = (window.firebase && firebase.auth) ? firebase.auth() : null;
+      var db = (window.firebase && firebase.firestore) ? firebase.firestore() : null;
+
+      function normalizeEmail(e) {
+        return String(e || '').trim().toLowerCase();
+      }
+
+      function isAuthorizedAdminEmail(email) {
+        return ADMIN_EMAILS.indexOf(normalizeEmail(email)) !== -1;
+      }
+
+      function showLoginScreen(errText, statusText) {
+        var box = document.getElementById('admin-login-box');
+        var dash = document.getElementById('admin-dashboard');
+        var errEl = document.getElementById('login-err');
+        var stEl = document.getElementById('login-status');
+        if (dash) dash.classList.add('hidden');
+        if (box) box.classList.remove('hidden');
+        if (stEl) stEl.innerText = statusText || 'يرجى تسجيل الدخول بحساب إدارة معتمد';
+        if (errEl) {
+          if (errText) {
+            errEl.innerText = errText;
+            errEl.classList.remove('hidden');
+          } else {
+            errEl.classList.add('hidden');
+          }
+        }
+      }
+
+      function showDashboard(user) {
+        var box = document.getElementById('admin-login-box');
+        var dash = document.getElementById('admin-dashboard');
+        var activeEmailEl = document.getElementById('admin-active-email');
+        if (box) box.classList.add('hidden');
+        if (dash) dash.classList.remove('hidden');
+        if (activeEmailEl) activeEmailEl.innerText = 'مسجل كأدمن: ' + normalizeEmail(user.email);
+        loadRecentUsers();
+      }
+
+      window.loginAdminWithGoogle = function () {
+        if (!auth) return showLoginScreen('Firebase Auth غير متاح', 'تعذر الاتصال بالخدمة');
+        var provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        showLoginScreen('', 'جاري فتح نافذة تسجيل دخول Google...');
+
+        auth.signInWithPopup(provider).catch(function (err) {
+          var code = (err && err.code) || '';
+          if (['auth/popup-blocked', 'auth/popup-closed-by-user', 'auth/cancelled-popup-request'].indexOf(code) !== -1) {
+            auth.signInWithRedirect(provider).catch(function (e2) {
+              showLoginScreen('تعذر إتمام تسجيل الدخول: ' + ((e2 && e2.message) || ''), 'حاول مرة أخرى');
+            });
+            return;
+          }
+          showLoginScreen('خطأ في تسجيل الدخول: ' + ((err && err.message) || code), 'حاول مرة أخرى');
+        });
+      };
+
+      window.logoutAdmin = function () {
+        if (!auth) return;
+        auth.signOut().then(function () {
+          showLoginScreen('', 'تم تسجيل الخروج بنجاح');
+        });
+      };
+
+      window.adjustUserCoins = function (mode) {
+        var msgEl = document.getElementById('coin-op-msg');
+        var currentUser = auth && auth.currentUser;
+        if (!currentUser || !isAuthorizedAdminEmail(currentUser.email)) {
+          if (msgEl) msgEl.innerText = '❌ يجب تسجيل الدخول بحساب إدارة معتمد أولاً';
+          return;
+        }
+        if (!db) {
+          if (msgEl) msgEl.innerText = '❌ قاعدة البيانات غير متاحة';
+          return;
+        }
+
+        var targetId = String((document.getElementById('coin-target-inp') || {}).value || '').trim();
+        var rawAmt = Number((document.getElementById('coin-amount-inp') || {}).value || 0);
+        if (!targetId || !Number.isFinite(rawAmt) || rawAmt <= 0) {
+          if (msgEl) msgEl.innerText = '⚠️ أدخل ID صحيح وعدد كوينز أكبر من صفر';
+          return;
+        }
+
+        var delta = mode === 'sub' ? -Math.floor(rawAmt) : Math.floor(rawAmt);
+        var userRef = db.collection('users').doc(targetId);
+
+        db.runTransaction(function (tx) {
+          return tx.get(userRef).then(function (snap) {
+            var currentCoins = (snap.exists && typeof snap.data().coins === 'number') ? snap.data().coins : 0;
+            var nextCoins = Math.max(0, currentCoins + delta);
+            tx.set(userRef, {
+              id: targetId,
+              coins: nextCoins,
+              updatedAt: Date.now()
+            }, { merge: true });
+            return nextCoins;
+          });
+        }).then(function (nextCoins) {
+          if (msgEl) {
+            msgEl.innerText = '✅ تم تحديث رصيد ID (' + targetId + ') إلى ' + nextCoins.toLocaleString() + ' كوينز';
+          }
+          loadRecentUsers();
+        }).catch(function (err) {
+          if (msgEl) {
+            msgEl.innerText = '❌ فشل التحديث: ' + ((err && err.message) || 'تحقق من صلاحيات Firestore');
+          }
+        });
+      };
+
+      window.loadRecentUsers = function () {
+        var listEl = document.getElementById('admin-users-list');
+        if (!listEl || !db) return;
+        listEl.innerText = 'جاري تحميل المستخدمين...';
+
+        db.collection('users').orderBy('updatedAt', 'desc').limit(15).get().then(function (snap) {
+          if (!snap || snap.empty) {
+            listEl.innerText = 'لا يوجد مستخدمون مسجلون بعد.';
+            return;
+          }
+          var html = '';
+          snap.forEach(function (doc) {
+            var d = doc.data() || {};
+            var uid = String(d.id || doc.id || '');
+            var name = String(d.name || 'عضو');
+            var coins = Number(d.coins || 0);
+            html += '<div class="flex items-center justify-between bg-[#140426] border border-[#FFD700]/20 rounded-xl px-3 py-2">' +
+              '<div><span class="font-bold text-[#FFD700]">ID: ' + uid + '</span> — <span>' + name + '</span></div>' +
+              '<div class="font-black text-emerald-300">🪙 ' + coins.toLocaleString() + '</div>' +
+            '</div>';
+          });
+          listEl.innerHTML = html;
+        }).catch(function (err) {
+          listEl.innerText = 'تعذر تحميل المستخدمين: ' + ((err && err.message) || '');
+        });
+      };
+
+      if (auth) {
+        auth.getRedirectResult().catch(function () {});
+        auth.onAuthStateChanged(function (user) {
+          if (!user || !user.email) {
+            showLoginScreen('', 'سجّل الدخول بحساب الإدارة للمتابعة');
+            return;
+          }
+          if (!isAuthorizedAdminEmail(user.email)) {
+            auth.signOut().finally(function () {
+              showLoginScreen('الحساب (' + normalizeEmail(user.email) + ') غير مصرح له بدخول لوحة الإدارة ❌', 'تم رفض الدخول');
+            });
+            return;
+          }
+          showDashboard(user);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
