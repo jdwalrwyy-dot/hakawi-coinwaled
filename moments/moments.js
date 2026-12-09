@@ -20,7 +20,7 @@ const MOMENT_SUPPORT_GIFTS = [
 const DEFAULT_MOMENTS = [
   {
     id: 'm_101',
-    authorId: 'queen_main',
+    authorId: '111',
     author: 'الملكة حكاوي',
     avatar: 'welcome.png',
     time: 'منذ 15 دقيقة',
@@ -40,7 +40,7 @@ const DEFAULT_MOMENTS = [
   },
   {
     id: 'm_102',
-    authorId: 'abo_alfawares',
+    authorId: '1002',
     author: 'أبو الفوارس',
     avatar: '',
     emoji: '🦁',
@@ -79,6 +79,15 @@ function getActiveMomentUser() {
   return { id: '809764', name: 'وليد', av: '👑', coins: 0 };
 }
 
+function normalizeMomentAuthorId(rawId, authorName) {
+  const clean = String(rawId || '').trim();
+  const name = String(authorName || '').trim();
+  if (clean === 'queen_main' || name === 'الملكة حكاوي') return '111';
+  if (clean === 'abo_alfawares' || name === 'أبو الفوارس') return '1002';
+  if (clean) return clean;
+  return name ? ('u_' + name) : '111';
+}
+
 function loadMomentsState() {
   try {
     const raw = localStorage.getItem(MOMENTS_STORAGE_KEY);
@@ -93,6 +102,7 @@ function loadMomentsState() {
           if (rx && !validKeys.includes(rx)) rx = 'like';
           return {
             ...item,
+            authorId: normalizeMomentAuthorId(item.authorId, item.author),
             reaction: rx,
             liked: !!rx,
             supportTotal: Number(item.supportTotal || 0),
@@ -120,6 +130,29 @@ function escapeMomentHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function openMomentAuthorCard(momentId) {
+  const m = momentsList.find(x => String(x.id) === String(momentId));
+  if (!m) return;
+  openReactionsPickerId = null;
+  openMenuMap = {};
+  openSupportBoxId = null;
+
+  const resolvedId = normalizeMomentAuthorId(m.authorId, m.author);
+  const userObj = {
+    id: resolvedId,
+    name: String(m.author || ('عضو ' + resolvedId)),
+    av: String(m.emoji || '👑'),
+    photo: m.avatar && !m.avatar.endsWith('welcome.png') ? String(m.avatar) : '',
+    bio: m.text ? String(m.text).slice(0, 90) : 'عضو في حكاوي كوين ✨'
+  };
+
+  if (typeof window.openInspectedUserCard === 'function') {
+    window.openInspectedUserCard(userObj);
+  } else {
+    alert('البطاقة غير متاحة حالياً، تأكد من تحميل social-user-modal.js');
+  }
 }
 
 function getReactionMeta(key) {
@@ -242,7 +275,8 @@ function renderOwnerAlertsHtml(isOwner, alertsArr) {
 
 function renderSingleMomentCard(m) {
   const u = getActiveMomentUser();
-  const isOwner = m.authorId === u.id || m.author === u.name;
+  const normalizedAuthorId = normalizeMomentAuthorId(m.authorId, m.author);
+  const isOwner = normalizedAuthorId === String(u.id || '') || m.author === u.name;
   const isCommentsOpen = !!openCommentsMap[m.id];
   const isMenuOpen = !!openMenuMap[m.id];
   const isPickerOpen = openReactionsPickerId === m.id;
@@ -260,9 +294,11 @@ function renderSingleMomentCard(m) {
     <article class="royal-card rounded-2xl overflow-visible space-y-2.5 relative">
       <div class="px-3 pt-3 flex items-center justify-between relative">
         <div class="flex items-center gap-2.5 min-w-0">
-          ${avatarHtml}
-          <div class="min-w-0">
-            <h4 class="text-xs font-black text-white truncate">${escapeMomentHtml(m.author)}</h4>
+          <button type="button" onclick="openMomentAuthorCard('${escapeMomentHtml(m.id)}')" class="shrink-0 rounded-full active:scale-95 transition" title="عرض بطاقة المستخدم">
+            ${avatarHtml}
+          </button>
+          <div class="min-w-0 text-right">
+            <button type="button" onclick="openMomentAuthorCard('${escapeMomentHtml(m.id)}')" class="text-xs font-black text-white hover:text-[#FFD700] truncate block text-right">${escapeMomentHtml(m.author)}</button>
             <p class="text-[10px] text-purple-300/80">${escapeMomentHtml(m.time || 'الآن')}${m.edited ? ' • معدّل' : ''}</p>
           </div>
         </div>
@@ -600,7 +636,7 @@ function publishMoment() {
   const u = getActiveMomentUser();
   const newPost = {
     id: 'm_' + Date.now(),
-    authorId: u.id,
+    authorId: String(u.id || ''),
     author: u.name,
     avatar: u.av && u.av.length > 4 ? u.av : '',
     emoji: u.av && u.av.length <= 4 ? u.av : '👑',
