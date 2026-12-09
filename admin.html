@@ -25,7 +25,7 @@
     .gold-gradient {
       background: linear-gradient(135deg, #FFD700, #F59E0B);
     }
-    input, textarea { user-select: text; }
+    input, textarea, select { user-select: text; }
   </style>
 </head>
 <body class="p-3 md:p-6 max-w-5xl mx-auto">
@@ -63,6 +63,7 @@
       </div>
     </div>
 
+    <!-- 1. إدارة الكوينزات -->
     <div class="royal-card rounded-2xl p-4 space-y-3 border border-[#FFD700]/50">
       <div class="flex items-center justify-between">
         <h2 class="text-sm font-black text-[#FFD700]">🪙 إضافة أو خصم كوينزات للمستخدم</h2>
@@ -79,6 +80,41 @@
       <p id="coin-op-msg" class="text-xs text-purple-200"></p>
     </div>
 
+    <!-- 2. إدارة الوكالات والمضيفين (إضافة / فتح / إغلاق) -->
+    <div class="royal-card rounded-2xl p-4 space-y-3 border border-[#FFD700]/50">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-black text-[#FFD700]">🏢 إدارة الوكالات والمضيفين</h2>
+        <button type="button" onclick="loadAgencies()" class="px-3 py-1 rounded-lg bg-white/10 text-xs font-bold">تحديث القائمة</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+        <input id="agency-id-inp" type="text" placeholder="كود / ID الوكالة..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
+        <input id="agency-name-inp" type="text" placeholder="اسم الوكالة..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
+        <input id="agency-owner-inp" type="text" placeholder="ID الوكيل / المضيف..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
+        <button type="button" onclick="saveAgencyOrHost()" class="py-2 px-3 rounded-xl gold-gradient text-[#1A0833] font-black text-xs active:scale-95 transition">+ إضافة وكالة / مضيف</button>
+      </div>
+      <p id="agency-op-msg" class="text-xs text-purple-200"></p>
+      <div id="admin-agencies-list" class="space-y-2 text-xs text-purple-100">جاري تحميل الوكالات...</div>
+    </div>
+
+    <!-- 3. الحظر والطرد -->
+    <div class="royal-card rounded-2xl p-4 space-y-3 border border-red-500/40">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-black text-rose-400">🛡️ الحظر الإداري والطرد من الغرف</h2>
+        <span class="text-[11px] text-purple-300">تنفيذ فوري على حساب المستخدم</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <input id="mod-target-inp" type="text" placeholder="ID المستخدم المستهدف..." class="bg-[#140426] border border-rose-400/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
+        <input id="mod-reason-inp" type="text" placeholder="السبب أو رقم الغرفة للطرد..." class="bg-[#140426] border border-rose-400/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" onclick="setUserBanState(true)" class="py-2 px-2 rounded-xl bg-red-600 text-white font-black text-[11px] active:scale-95 transition">🚫 حظر</button>
+          <button type="button" onclick="setUserBanState(false)" class="py-2 px-2 rounded-xl bg-emerald-600 text-white font-black text-[11px] active:scale-95 transition">✅ فك حظر</button>
+          <button type="button" onclick="kickUserFromRooms()" class="py-2 px-2 rounded-xl bg-amber-500 text-[#0B0217] font-black text-[11px] active:scale-95 transition">👢 طرد</button>
+        </div>
+      </div>
+      <p id="mod-op-msg" class="text-xs text-purple-200"></p>
+    </div>
+
+    <!-- 4. أحدث المستخدمين -->
     <div class="royal-card rounded-2xl p-4 space-y-3 border border-[#FFD700]/30">
       <div class="flex items-center justify-between">
         <h2 class="text-sm font-black text-[#FFD700]">👥 أحدث المستخدمين</h2>
@@ -121,6 +157,19 @@
         return ADMIN_EMAILS.indexOf(normalizeEmail(email)) !== -1;
       }
 
+      function ensureAdminSession(msgEl) {
+        var currentUser = auth && auth.currentUser;
+        if (!currentUser || !isAuthorizedAdminEmail(currentUser.email)) {
+          if (msgEl) msgEl.innerText = '❌ يجب تسجيل الدخول بحساب إدارة معتمد أولاً';
+          return false;
+        }
+        if (!db) {
+          if (msgEl) msgEl.innerText = '❌ قاعدة البيانات غير متاحة';
+          return false;
+        }
+        return true;
+      }
+
       function showLoginScreen(errText, statusText) {
         var box = document.getElementById('admin-login-box');
         var dash = document.getElementById('admin-dashboard');
@@ -147,6 +196,7 @@
         if (dash) dash.classList.remove('hidden');
         if (activeEmailEl) activeEmailEl.innerText = 'مسجل كأدمن: ' + normalizeEmail(user.email);
         loadRecentUsers();
+        loadAgencies();
       }
 
       window.loginAdminWithGoogle = function () {
@@ -176,15 +226,7 @@
 
       window.adjustUserCoins = function (mode) {
         var msgEl = document.getElementById('coin-op-msg');
-        var currentUser = auth && auth.currentUser;
-        if (!currentUser || !isAuthorizedAdminEmail(currentUser.email)) {
-          if (msgEl) msgEl.innerText = '❌ يجب تسجيل الدخول بحساب إدارة معتمد أولاً';
-          return;
-        }
-        if (!db) {
-          if (msgEl) msgEl.innerText = '❌ قاعدة البيانات غير متاحة';
-          return;
-        }
+        if (!ensureAdminSession(msgEl)) return;
 
         var targetId = String((document.getElementById('coin-target-inp') || {}).value || '').trim();
         var rawAmt = Number((document.getElementById('coin-amount-inp') || {}).value || 0);
@@ -208,14 +250,161 @@
             return nextCoins;
           });
         }).then(function (nextCoins) {
+          if (msgEl) msgEl.innerText = '✅ تم تحديث رصيد ID (' + targetId + ') إلى ' + nextCoins.toLocaleString() + ' كوينز';
+          loadRecentUsers();
+        }).catch(function (err) {
+          if (msgEl) msgEl.innerText = '❌ فشل التحديث: ' + ((err && err.message) || 'تحقق من صلاحيات Firestore');
+        });
+      };
+
+      window.saveAgencyOrHost = function () {
+        var msgEl = document.getElementById('agency-op-msg');
+        if (!ensureAdminSession(msgEl)) return;
+
+        var agencyId = String((document.getElementById('agency-id-inp') || {}).value || '').trim();
+        var agencyName = String((document.getElementById('agency-name-inp') || {}).value || '').trim();
+        var ownerId = String((document.getElementById('agency-owner-inp') || {}).value || '').trim();
+
+        if (!agencyId || !agencyName || !ownerId) {
+          if (msgEl) msgEl.innerText = '⚠️ أدخل كود الوكالة واسمها و ID الوكيل/المضيف';
+          return;
+        }
+
+        var batch = db.batch();
+        var agencyRef = db.collection('agencies').doc(agencyId);
+        var userRef = db.collection('users').doc(ownerId);
+
+        batch.set(agencyRef, {
+          id: agencyId,
+          name: agencyName,
+          ownerId: ownerId,
+          isOpen: true,
+          updatedAt: Date.now()
+        }, { merge: true });
+
+        batch.set(userRef, {
+          id: ownerId,
+          isHost: true,
+          agencyId: agencyId,
+          agencyName: agencyName,
+          updatedAt: Date.now()
+        }, { merge: true });
+
+        batch.commit().then(function () {
+          if (msgEl) msgEl.innerText = '✅ تم إضافة الوكالة (' + agencyName + ') وتعيين المضيف (' + ownerId + ')';
+          loadAgencies();
+          loadRecentUsers();
+        }).catch(function (err) {
+          if (msgEl) msgEl.innerText = '❌ تعذر حفظ الوكالة: ' + ((err && err.message) || '');
+        });
+      };
+
+      window.toggleAgencyStatus = function (agencyId, nextOpen) {
+        var msgEl = document.getElementById('agency-op-msg');
+        if (!ensureAdminSession(msgEl)) return;
+
+        db.collection('agencies').doc(String(agencyId)).set({
+          isOpen: Boolean(nextOpen),
+          updatedAt: Date.now()
+        }, { merge: true }).then(function () {
+          if (msgEl) msgEl.innerText = nextOpen ? '✅ تم فتح الوكالة بنجاح' : '🔒 تم إغلاق الوكالة بنجاح';
+          loadAgencies();
+        }).catch(function (err) {
+          if (msgEl) msgEl.innerText = '❌ فشل تغيير حالة الوكالة: ' + ((err && err.message) || '');
+        });
+      };
+
+      window.loadAgencies = function () {
+        var listEl = document.getElementById('admin-agencies-list');
+        if (!listEl || !db) return;
+        listEl.innerText = 'جاري تحميل الوكالات...';
+
+        db.collection('agencies').orderBy('updatedAt', 'desc').limit(20).get().then(function (snap) {
+          if (!snap || snap.empty) {
+            listEl.innerText = 'لا توجد وكالات مضافة بعد.';
+            return;
+          }
+          var html = '';
+          snap.forEach(function (doc) {
+            var a = doc.data() || {};
+            var aid = String(a.id || doc.id || '');
+            var name = String(a.name || 'وكالة');
+            var ownerId = String(a.ownerId || '---');
+            var isOpen = a.isOpen !== false;
+
+            html += '<div class="flex flex-wrap items-center justify-between gap-2 bg-[#140426] border border-[#FFD700]/25 rounded-xl px-3 py-2">' +
+              '<div>' +
+                '<span class="font-black text-[#FFD700]">' + name + '</span> ' +
+                '<span class="text-purple-300">(كود: ' + aid + ' | المضيف: ' + ownerId + ')</span>' +
+              '</div>' +
+              '<div class="flex items-center gap-2">' +
+                '<span class="px-2 py-0.5 rounded-full text-[10px] font-black ' + (isOpen ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300') + '">' +
+                  (isOpen ? 'مفتوحة' : 'مغلقة') +
+                '</span>' +
+                '<button type="button" onclick="toggleAgencyStatus(\'' + aid + '\', ' + (!isOpen) + ')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold">' +
+                  (isOpen ? 'قفل الوكالة' : 'فتح الوكالة') +
+                '</button>' +
+              '</div>' +
+            '</div>';
+          });
+          listEl.innerHTML = html;
+        }).catch(function (err) {
+          listEl.innerText = 'تعذر تحميل الوكالات: ' + ((err && err.message) || '');
+        });
+      };
+
+      window.setUserBanState = function (shouldBan) {
+        var msgEl = document.getElementById('mod-op-msg');
+        if (!ensureAdminSession(msgEl)) return;
+
+        var targetId = String((document.getElementById('mod-target-inp') || {}).value || '').trim();
+        var reason = String((document.getElementById('mod-reason-inp') || {}).value || '').trim();
+        if (!targetId) {
+          if (msgEl) msgEl.innerText = '⚠️ أدخل ID المستخدم أولاً';
+          return;
+        }
+
+        db.collection('users').doc(targetId).set({
+          id: targetId,
+          banned: Boolean(shouldBan),
+          banReason: shouldBan ? (reason || 'مخالفة شروط الاستخدام') : '',
+          updatedAt: Date.now()
+        }, { merge: true }).then(function () {
           if (msgEl) {
-            msgEl.innerText = '✅ تم تحديث رصيد ID (' + targetId + ') إلى ' + nextCoins.toLocaleString() + ' كوينز';
+            msgEl.innerText = shouldBan
+              ? '🚫 تم حظر الحساب (' + targetId + ') بنجاح'
+              : '✅ تم فك الحظر عن الحساب (' + targetId + ')';
           }
           loadRecentUsers();
         }).catch(function (err) {
-          if (msgEl) {
-            msgEl.innerText = '❌ فشل التحديث: ' + ((err && err.message) || 'تحقق من صلاحيات Firestore');
-          }
+          if (msgEl) msgEl.innerText = '❌ فشل تنفيذ العملية: ' + ((err && err.message) || '');
+        });
+      };
+
+      window.kickUserFromRooms = function () {
+        var msgEl = document.getElementById('mod-op-msg');
+        if (!ensureAdminSession(msgEl)) return;
+
+        var targetId = String((document.getElementById('mod-target-inp') || {}).value || '').trim();
+        var roomNote = String((document.getElementById('mod-reason-inp') || {}).value || '').trim();
+        if (!targetId) {
+          if (msgEl) msgEl.innerText = '⚠️ أدخل ID المستخدم لطرده من الغرفة';
+          return;
+        }
+
+        db.collection('users').doc(targetId).set({
+          id: targetId,
+          currentRoomId: null,
+          currentRoomTitle: '',
+          isSpeaking: false,
+          kickedAt: Date.now(),
+          kickedFromRoom: roomNote || 'all',
+          updatedAt: Date.now()
+        }, { merge: true }).then(function () {
+          if (msgEl) msgEl.innerText = '👢 تم إرسال أمر طرد المستخدم (' + targetId + ') من الغرف';
+          loadRecentUsers();
+        }).catch(function (err) {
+          if (msgEl) msgEl.innerText = '❌ فشل الطرد: ' + ((err && err.message) || '');
         });
       };
 
@@ -235,8 +424,12 @@
             var uid = String(d.id || doc.id || '');
             var name = String(d.name || 'عضو');
             var coins = Number(d.coins || 0);
+            var badges = '';
+            if (d.isHost) badges += ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">مضيف</span>';
+            if (d.banned) badges += ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-red-600/30 text-red-300">محظور</span>';
+
             html += '<div class="flex items-center justify-between bg-[#140426] border border-[#FFD700]/20 rounded-xl px-3 py-2">' +
-              '<div><span class="font-bold text-[#FFD700]">ID: ' + uid + '</span> — <span>' + name + '</span></div>' +
+              '<div><span class="font-bold text-[#FFD700]">ID: ' + uid + '</span> — <span>' + name + '</span>' + badges + '</div>' +
               '<div class="font-black text-emerald-300">🪙 ' + coins.toLocaleString() + '</div>' +
             '</div>';
           });
