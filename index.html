@@ -94,3 +94,29 @@
 
       <nav class="fixed bottom-0 w-full max-w-md bg-[#140526] border-t border-[#F5B82E]/30 py-1.5 grid grid-cols-6 z-40">
         <button type="button" data-tab="rooms" onclick="switchTab('rooms',this)" class="nav-b flex flex-col items-center text-[#FFD700]"><span class="text-lg">🎙️</span><span class="text-[9px] font-bold">الغرف</span></button>
+        <button type="button" data-tab="live" onclick="switchTab('live',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">📺</span><span class="text-[9px] font-bold">مباشر</span></button>
+        <button type="button" data-tab="moments" onclick="switchTab('moments',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">✨</span><span class="text-[9px] font-bold">لحظات</span></button>
+        <button type="button" data-tab="games" onclick="switchTab('games',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">🎮</span><span class="text-[9px] font-bold">ألعاب</span></button>
+        <button type="button" data-tab="messages" onclick="switchTab('messages',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">💬</span><span class="text-[9px] font-bold">رسائل</span></button>
+        <button type="button" data-tab="profile" onclick="switchTab('profile',this)" class="nav-b flex flex-col items-center text-purple-300"><span class="text-lg">👤</span><span class="text-[9px] font-bold">حسابي</span></button>
+      </nav>
+    </div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
+  <script src="core/core.js"></script>
+  <script src="auth.js"></script>
+  <script src="social-user-modal.js"></script>
+  <script src="rooms/rooms.js"></script>
+  <script src="rooms/voice.js"></script>
+  <script src="live/live.js"></script>
+  <script src="moments/moments.js"></script>
+  <script src="messages/messages.js"></script>
+  <script src="profile/profile.js"></script>
+  <script src="games/games.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
