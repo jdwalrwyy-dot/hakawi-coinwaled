@@ -27,7 +27,7 @@
     {
       id: 'lv_101',
       mode: 'live',
-      hostId: 'host_queen',
+      hostId: '111',
       host: 'الملكة حكاوي',
       av: '👸',
       title: 'سهرة حكاوي كوين المباشرة على الهواء 👑',
@@ -44,7 +44,7 @@
     {
       id: 'lv_102',
       mode: 'live',
-      hostId: 'host_saidi',
+      hostId: '1005',
       host: 'وليد الصعيدي',
       av: '👑',
       title: 'مجلس القرين والصعيد لايف 🎙️',
@@ -79,7 +79,7 @@
   var dailyConnected = false;
   var dailyJoining = false;
   var dailyStatusText = '';
-  var remoteMediaTracks = {}; // key: sessionId -> { audioEl, videoEl, name }
+  var remoteMediaTracks = {};
 
   function esc(s) {
     return String(s || '')
@@ -95,13 +95,45 @@
     return window.currentUser;
   }
 
+  function normalizeHostId(rawId, hostName) {
+    var clean = String(rawId || '').trim();
+    var name = String(hostName || '').trim();
+    if (clean === 'host_queen' || name === 'الملكة حكاوي') return '111';
+    if (clean === 'host_saidi' || name === 'وليد الصعيدي') return '1005';
+    if (clean) return clean;
+    return name ? ('host_' + name) : '111';
+  }
+
+  window.openLiveHostCard = function (streamId) {
+    var st = streams.find(function (x) { return String(x.id) === String(streamId); });
+    if (!st) return;
+    showGiftDrawer = false;
+    var resolvedId = normalizeHostId(st.hostId, st.host);
+    var userObj = {
+      id: resolvedId,
+      name: String(st.host || ('مضيف ' + resolvedId)),
+      av: String(st.av || '👑'),
+      photo: st.cover && !st.cover.endsWith('welcome.png') ? String(st.cover) : '',
+      bio: st.title ? String(st.title).slice(0, 90) : 'مضيف بث مباشر في حكاوي كوين ✨'
+    };
+    if (typeof window.openInspectedUserCard === 'function') {
+      window.openInspectedUserCard(userObj);
+    } else {
+      alert('البطاقة غير متاحة حالياً، تأكد من تحميل social-user-modal.js');
+    }
+  };
+
   function loadStreams() {
     try {
       var raw = localStorage.getItem(LIVE_STORAGE_KEY);
       if (raw) {
         var parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length) {
-          streams = parsed;
+          streams = parsed.map(function (item) {
+            return Object.assign({}, item, {
+              hostId: normalizeHostId(item.hostId, item.host)
+            });
+          });
           return;
         }
       }
@@ -112,7 +144,9 @@
   function saveStreams() {
     try {
       var serializable = streams.map(function (s) {
-        var copy = Object.assign({}, s);
+        var copy = Object.assign({}, s, {
+          hostId: normalizeHostId(s.hostId, s.host)
+        });
         if (copy.videoUrl && copy.videoUrl.indexOf('blob:') === 0) {
           copy.isSessionBlob = true;
         }
@@ -585,7 +619,7 @@
     var item = {
       id: 'lv_' + Date.now(),
       mode: mode,
-      hostId: u.id,
+      hostId: String(u.id || ''),
       host: u.name,
       av: u.av || '👑',
       title: title,
@@ -645,9 +679,9 @@
             <div id="lv-studio-scene" class="${camActive ? 'hidden' : ''} w-full h-full flex flex-col items-center justify-center p-6 text-center relative">
               ${st.cover ? `<img src="${esc(st.cover)}" class="absolute inset-0 w-full h-full object-cover object-top opacity-45" onerror="this.style.display='none'" />` : ''}
               <div class="relative z-10 flex flex-col items-center">
-                <div class="w-24 h-24 rounded-full bg-[#2A0D4E]/90 border-2 border-[#FFD700] flex items-center justify-center text-5xl shadow-2xl mb-3">
+                <button type="button" onclick="openLiveHostCard('${esc(st.id)}')" class="w-24 h-24 rounded-full bg-[#2A0D4E]/90 border-2 border-[#FFD700] flex items-center justify-center text-5xl shadow-2xl mb-3 active:scale-95 transition" title="عرض بطاقة المضيف">
                   ${esc(st.av || '👑')}
-                </div>
+                </button>
                 <span class="px-3 py-1 rounded-full bg-red-600/90 text-white text-[10px] font-black mb-2">
                   ${isVideo ? '🎬 عرض فيديو' : (dailyConnected ? '🟢 متصل صوت وصورة (Daily)' : '🔴 بث صوتي ومرئي مباشر')}
                 </span>
@@ -658,7 +692,6 @@
           `}
         </div>
 
-        <!-- كاميرات المشاركين الآخرين في الغرفة -->
         <div id="lv-remote-videos" class="absolute top-16 left-3 z-20 flex flex-col gap-2 pointer-events-none"></div>
 
         <div id="lv-fx-layer" class="absolute inset-0 z-30 pointer-events-none overflow-hidden"></div>
@@ -668,7 +701,7 @@
         </div>
 
         <div class="relative z-20 p-3 bg-gradient-to-b from-black/80 via-black/35 to-transparent flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2 bg-black/55 backdrop-blur-md border border-white/15 rounded-full pl-3 pr-1.5 py-1 max-w-[65%]">
+          <button type="button" onclick="openLiveHostCard('${esc(st.id)}')" class="flex items-center gap-2 bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/15 hover:border-[#FFD700]/60 rounded-full pl-3 pr-1.5 py-1 max-w-[65%] text-right transition active:scale-95" title="عرض بطاقة صاحب البث">
             <div class="w-8 h-8 rounded-full bg-[#2A0D4E] border border-[#FFD700] flex items-center justify-center text-base shrink-0">
               ${esc(st.av || '👑')}
             </div>
@@ -680,7 +713,7 @@
                 <span>${isVideo ? 'فيديو' : 'Daily'}</span>
               </div>
             </div>
-          </div>
+          </button>
 
           <div class="flex items-center gap-1.5 shrink-0">
             <span class="px-2.5 py-1 rounded-full bg-black/60 border border-white/15 text-[10px] font-black text-white">
@@ -768,7 +801,6 @@
       if (v) v.srcObject = camStream;
     }
 
-    // إعادة إرفاق مسارات المشاركين لو أعيد رسم المرحلة
     Object.keys(remoteMediaTracks).forEach(function (pid) {
       var entry = remoteMediaTracks[pid];
       if (entry && entry.videoEl && entry.videoEl.srcObject) {
