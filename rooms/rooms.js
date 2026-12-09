@@ -18,6 +18,7 @@
   var db = null;
   var unsubscribeRooms = null;
   var unsubscribeActiveRoom = null;
+  var unsubscribeKickListener = null;
   var activeRoomId = null;
   var localRoomsCache = [];
   var roomMics = [];
@@ -173,6 +174,8 @@
     r.pinned = Boolean(r.pinned || Number(r.id) === ADMIN_ROOM_ID);
     r.diamonds = Math.max(0, Number(r.diamonds || 0));
     r.updatedAt = Number(r.updatedAt || Date.now());
+    r.mutedUsers = Array.isArray(r.mutedUsers) ? r.mutedUsers.map(String) : [];
+    r.bannedUsers = Array.isArray(r.bannedUsers) ? r.bannedUsers.map(String) : [];
     r.host = Object.assign(
       { id: String(r.id), name: 'مضيف الغرفة', av: '👑', bio: 'مضيف الغرفة الصوتية ✨' },
       r.host || {}
@@ -199,4 +202,440 @@
       };
     });
 
-    if (typeof window.
+    return r;
+  }
+
+  function loadLocalRooms() {
+    try {
+      var raw = localStorage.getItem(ROOMS_STORAGE_KEY);
+      var parsed = raw ? JSON.parse(raw) : null;
+      if (Array.isArray(parsed) && parsed.length) {
+        return parsed.map(normalizeRoom);
+      }
+    } catch (e) {}
+    return DEFAULT_ROOMS.map(normalizeRoom);
+  }
+
+  function saveLocalRooms(list) {
+    try {
+      localStorage.setItem(ROOMS_STORAGE_KEY, JSON.stringify((list || []).map(normalizeRoom)));
+    } catch (e) {}
+  }
+
+  function syncRoomPresence(roomObj, isSpeaking) {
+    if (typeof window.setHikawiUserRoomPresence !== 'function') return;
+    if (!roomObj) {
+      window.setHikawiUserRoomPresence(null, '', false);
+      return;
+    }
+    var speakingFlag = typeof isSpeaking === 'boolean'
+      ? isSpeaking
+      : roomMics.some(function (s) {
+          var me = getMe();
+          return s && s.user && String(s.user.id) === String(me.id) && Boolean(s.speaking);
+        });
+    window.setHikawiUserRoomPresence(roomObj.id, roomObj.title, speakingFlag);
+  }
+
+  window.openRoomUserCard = function (userObj, slotSpeaking) {
+    if (!userObj || (!userObj.id && !userObj.name)) return;
+    var room = (localRoomsCache || []).find(function (r) {
+      return Number(r.id) === Number(activeRoomId);
+    });
+    var payload = Object.assign({}, userObj, {
+      id: String(userObj.id || ('u_' + userObj.name)),
+      name: String(userObj.name || ('عضو ' + userObj.id)),
+      av: String(userObj.av || '👑')
+    });
+    if (room && !payload.currentRoomId) {
+      payload.currentRoomId = String(room.id);
+      payload.currentRoomTitle = room.title;
+      payload.isSpeaking = Boolean(slotSpeaking);
+    }
+    if (typeof window.openInspectedUserCard === 'function') {
+      window.openInspectedUserCard(payload);
+    }
+  };
+
+  function renderRoomsGrid() {
+    var grid = document.getElementById('rooms-grid');
+    if (!grid) return;
+    var list = Array.isArray(window.rooms) && window.rooms.length ? window.rooms : localRoomsCache;
+    if (!Array.isArray(list) || !list.length) {
+      list = DEFAULT_ROOMS.map(normalizeRoom);
+    }
+    window.rooms = list;
+
+    grid.innerHTML = list.map(function (r) {
+      var room = normalizeRoom(r);
+      var occupied = room.micSlots.filter(function (s) { return s.user && s.user.id; }).length;
+      var themeClass = THEMES[room.theme] || THEMES.queen;
+      var hostJson = escHtml(JSON.stringify({
+        id: String(room.host.id || room.id),
+        name: String(room.host.name || 'مضيف'),
+        av: String(room.host.av || '👑'),
+        bio: String(room.host.bio || ('مضيف ' + room.title)),
+        currentRoomId: String(room.id),
+        currentRoomTitle: room.title
+      }));
+
+      return (
+        '<div class="rounded-2xl bg-gradient-to-b ' + themeClass + ' border p-2.5 flex flex-col justify-between space-y-2 shadow-lg">' +
+          '<div class="flex items-center gap-2 min-w-0">' +
+            '<button type="button" onclick=\'openRoomUserCard(' + hostJson + ')\' class="w-8 h-8 rounded-full bg-black/40 border border-[#FFD700]/40 flex items-center justify-center text-base shrink-0">' + escHtml(room.host.av || '👑') + '</button>' +
+            '<div class="min-w-0">' +
+              '<div class="text-[11px] font-black text-white truncate">' + escHtml(room.title) + '</div>' +
+              '<button type="button" onclick=\'openRoomUserCard(' + hostJson + ')\' class="text-[9px] text-purple-200/85 hover:text-[#FFD700] truncate block text-right">' + escHtml(room.host.name) + '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="text-[10px] text-purple-200/85 bg-black/30 rounded-xl px-2 py-1">🎙️ ' + occupied + '/' + room.mics + '</div>' +
+          '<button type="button" onclick="enterRoom(' + room.id + ')" class="w-full py-1.5 rounded-xl gold-gradient text-[#1A0833] text-xs font-black">دخول الغرفة</button>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  function ensureRoomModal() {
+    var modal = document.getElementById('hikawi-active-room-modal');
+    if (modal) return modal;
+    var container = document.getElementById('modals-container') || document.body;
+    modal = document.createElement('div');
+    modal.id = 'hikawi-active-room-modal';
+    modal.className = 'hidden fixed inset-0 z-[60] bg-[#0B0217]/95 backdrop-blur-md flex flex-col justify-between p-4';
+    container.appendChild(modal);
+    return modal;
+  }
+
+  function renderActiveRoomModal() {
+    var modal = ensureRoomModal();
+    if (!activeRoomId) {
+      modal.classList.add('hidden');
+      return;
+    }
+    var room = (localRoomsCache || []).find(function (r) {
+      return Number(r.id) === Number(activeRoomId);
+    });
+    if (!room) {
+      modal.classList.add('hidden');
+      return;
+    }
+
+    var me = getMe();
+    var slots = roomMics.length ? roomMics : buildEmptySlots(room.mics);
+    var hostJson = escHtml(JSON.stringify({
+      id: String(room.host.id || room.id),
+      name: String(room.host.name || 'مضيف'),
+      av: String(room.host.av || '👑'),
+      bio: String(room.host.bio || ('مضيف ' + room.title)),
+      currentRoomId: String(room.id),
+      currentRoomTitle: room.title
+    }));
+
+    var micsHtml = slots.map(function (slot, idx) {
+      var hasUser = Boolean(slot && slot.user && slot.user.id);
+      var isMine = hasUser && String(slot.user.id) === String(me.id);
+      var speakRing = hasUser && slot.speaking ? 'ring-2 ring-[#FFD700] mic-hit' : '';
+      var userPayload = hasUser ? escHtml(JSON.stringify({
+        id: String(slot.user.id),
+        name: String(slot.user.name),
+        av: String(slot.user.av || '👤'),
+        currentRoomId: String(room.id),
+        currentRoomTitle: room.title,
+        isSpeaking: Boolean(slot.speaking)
+      })) : '';
+
+      return (
+        '<div class="flex flex-col items-center gap-1 bg-black/30 border border-white/10 rounded-2xl p-2">' +
+          '<button type="button" ' +
+            (hasUser
+              ? 'onclick=\'openRoomUserCard(' + userPayload + ', ' + Boolean(slot.speaking) + ')\''
+              : 'onclick="toggleRoomMicSlot(' + idx + ')"') +
+            ' class="w-11 h-11 rounded-full bg-[#240944] border border-[#FFD700]/40 flex items-center justify-center text-lg ' + speakRing + '">' +
+            (hasUser ? escHtml(slot.user.av || '👤') : '🎙️') +
+          '</button>' +
+          '<span class="text-[9px] font-bold truncate max-w-full ' + (hasUser ? 'text-white' : 'text-purple-300/70') + '">' +
+            (hasUser ? escHtml(slot.user.name) : ('مايك ' + (idx + 1))) +
+          '</span>' +
+          (hasUser
+            ? (isMine
+                ? '<button type="button" onclick="toggleRoomMicSlot(' + idx + ')" class="text-[9px] px-1.5 py-0.5 rounded bg-rose-600/80 text-white font-bold">نزول</button>'
+                : '<button type="button" onclick=\'openRoomUserCard(' + userPayload + ', ' + Boolean(slot.speaking) + ')\' class="text-[9px] px-1.5 py-0.5 rounded bg-white/10 text-[#FFD700] font-bold">الكارت</button>')
+            : '<button type="button" onclick="toggleRoomMicSlot(' + idx + ')" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 font-bold">صعود</button>') +
+        '</div>'
+      );
+    }).join('');
+
+    modal.innerHTML =
+      '<div class="space-y-3 overflow-y-auto pb-4">' +
+        '<div class="royal-card rounded-2xl p-3 flex items-center justify-between gap-2">' +
+          '<button type="button" onclick=\'openRoomUserCard(' + hostJson + ')\' class="flex items-center gap-2 min-w-0 text-right">' +
+            '<span class="w-10 h-10 rounded-full bg-black/40 border border-[#FFD700] flex items-center justify-center text-xl shrink-0">' + escHtml(room.host.av || '👑') + '</span>' +
+            '<div class="min-w-0">' +
+              '<div class="text-xs font-black text-[#FFD700] truncate">' + escHtml(room.title) + '</div>' +
+              '<div class="text-[10px] text-purple-200 truncate">المضيف: ' + escHtml(room.host.name) + ' (ID: ' + escHtml(room.host.id || room.id) + ')</div>' +
+            '</div>' +
+          '</button>' +
+          '<button type="button" onclick="leaveActiveRoom()" class="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-black shrink-0">خروج</button>' +
+        '</div>' +
+
+        '<div class="grid grid-cols-5 gap-2">' + micsHtml + '</div>' +
+      '</div>' +
+
+      '<div class="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">' +
+        '<button type="button" onclick="toggleMySpeakingState()" class="py-2.5 rounded-xl bg-[#260B47] border border-[#FFD700]/45 text-[#FFD700] text-xs font-black">🎙️ تبديل حالة التحدث</button>' +
+        '<button type="button" onclick="leaveActiveRoom()" class="py-2.5 rounded-xl bg-white/10 text-white text-xs font-black">مغادرة الغرفة</button>' +
+      '</div>';
+
+    modal.classList.remove('hidden');
+  }
+
+  function persistRoomUpdate(roomObj) {
+    var normalized = normalizeRoom(roomObj);
+    normalized.updatedAt = Date.now();
+    var idx = localRoomsCache.findIndex(function (r) { return Number(r.id) === Number(normalized.id); });
+    if (idx >= 0) {
+      localRoomsCache[idx] = normalized;
+    } else {
+      localRoomsCache.unshift(normalized);
+    }
+    window.rooms = localRoomsCache;
+    saveLocalRooms(localRoomsCache);
+    renderRoomsGrid();
+
+    var database = initFirestore();
+    if (database) {
+      database.collection('rooms').doc(String(normalized.id)).set(normalized, { merge: true }).catch(function () {});
+    }
+  }
+
+  window.enterRoom = function (roomId) {
+    var idNum = Number(roomId);
+    var room = (localRoomsCache || []).find(function (r) { return Number(r.id) === idNum; });
+    if (!room) {
+      room = normalizeRoom({ id: idNum, title: 'غرفة #' + idNum });
+      localRoomsCache.push(room);
+    }
+
+    var me = getMe();
+    if (me.id && Array.isArray(room.bannedUsers) && room.bannedUsers.indexOf(me.id) !== -1) {
+      alert('🚫 تم حظرك من هذه الغرفة');
+      return;
+    }
+
+    activeRoomId = idNum;
+    window.activeRoomId = idNum;
+    roomMics = room.micSlots.map(function (s, i) {
+      return Object.assign({}, s, { index: i });
+    });
+    window.roomMics = roomMics;
+
+    syncRoomPresence(room, false);
+    renderActiveRoomModal();
+    attachActiveRoomListener(idNum);
+    attachKickListener();
+  };
+
+  window.leaveActiveRoom = function () {
+    var me = getMe();
+    var prevRoom = (localRoomsCache || []).find(function (r) { return Number(r.id) === Number(activeRoomId); });
+
+    if (prevRoom && me.id) {
+      prevRoom.micSlots = (prevRoom.micSlots || []).map(function (s) {
+        if (s && s.user && String(s.user.id) === String(me.id)) {
+          return Object.assign({}, s, { user: null, speaking: false, muted: false, lastSeen: 0 });
+        }
+        return s;
+      });
+      persistRoomUpdate(prevRoom);
+    }
+
+    if (typeof unsubscribeActiveRoom === 'function') {
+      try { unsubscribeActiveRoom(); } catch (e) {}
+      unsubscribeActiveRoom = null;
+    }
+    if (typeof unsubscribeKickListener === 'function') {
+      try { unsubscribeKickListener(); } catch (e) {}
+      unsubscribeKickListener = null;
+    }
+
+    activeRoomId = null;
+    window.activeRoomId = null;
+    roomMics = [];
+    window.roomMics = [];
+    syncRoomPresence(null, false);
+    renderActiveRoomModal();
+  };
+
+  window.toggleRoomMicSlot = function (slotIndex) {
+    if (!activeRoomId) return;
+    var me = getMe();
+    if (!me.id) {
+      alert('سجّل دخولك أولاً لاستخدام المايك');
+      return;
+    }
+    var room = (localRoomsCache || []).find(function (r) { return Number(r.id) === Number(activeRoomId); });
+    if (!room) return;
+
+    var slots = room.micSlots.slice();
+    var slot = slots[slotIndex];
+    if (!slot) return;
+
+    if (slot.user && String(slot.user.id) === String(me.id)) {
+      slots[slotIndex] = { index: slotIndex, user: null, muted: false, speaking: false, lastSeen: 0 };
+      syncRoomPresence(room, false);
+    } else if (!slot.user) {
+      for (var i = 0; i < slots.length; i++) {
+        if (slots[i] && slots[i].user && String(slots[i].user.id) === String(me.id)) {
+          slots[i] = { index: i, user: null, muted: false, speaking: false, lastSeen: 0 };
+        }
+      }
+      slots[slotIndex] = {
+        index: slotIndex,
+        user: { id: me.id, name: me.name, av: me.av },
+        muted: false,
+        speaking: false,
+        lastSeen: Date.now()
+      };
+      syncRoomPresence(room, false);
+    } else {
+      window.openRoomUserCard(slot.user, Boolean(slot.speaking));
+      return;
+    }
+
+    room.micSlots = slots;
+    roomMics = slots.slice();
+    window.roomMics = roomMics;
+    persistRoomUpdate(room);
+    renderActiveRoomModal();
+  };
+
+  window.toggleMySpeakingState = function () {
+    if (!activeRoomId) return;
+    var me = getMe();
+    if (!me.id) return;
+    var room = (localRoomsCache || []).find(function (r) { return Number(r.id) === Number(activeRoomId); });
+    if (!room) return;
+
+    var nextSpeaking = false;
+    room.micSlots = (room.micSlots || []).map(function (s) {
+      if (s && s.user && String(s.user.id) === String(me.id)) {
+        nextSpeaking = !Boolean(s.speaking);
+        return Object.assign({}, s, { speaking: nextSpeaking, lastSeen: Date.now() });
+      }
+      return s;
+    });
+
+    roomMics = room.micSlots.slice();
+    window.roomMics = roomMics;
+    if (typeof window.setHikawiUserSpeakingState === 'function') {
+      window.setHikawiUserSpeakingState(nextSpeaking);
+    }
+    syncRoomPresence(room, nextSpeaking);
+    persistRoomUpdate(room);
+    renderActiveRoomModal();
+  };
+
+  window.openCreateRoom = function () {
+    var title = prompt('اكتب اسم الغرفة الجديدة:');
+    if (!title || !String(title).trim()) return;
+    var me = getMe();
+    var newRoom = normalizeRoom({
+      id: Math.floor(2000 + Math.random() * 7000),
+      title: String(title).trim(),
+      mics: 10,
+      theme: 'queen',
+      host: {
+        id: me.id || '111',
+        name: me.name || 'مضيف الغرفة',
+        av: me.av || '👑',
+        bio: 'غرفة حكاوي كوين ✨'
+      }
+    });
+    persistRoomUpdate(newRoom);
+    window.enterRoom(newRoom.id);
+  };
+
+  function attachActiveRoomListener(roomId) {
+    if (typeof unsubscribeActiveRoom === 'function') {
+      try { unsubscribeActiveRoom(); } catch (e) {}
+      unsubscribeActiveRoom = null;
+    }
+    var database = initFirestore();
+    if (!database || !roomId) return;
+
+    unsubscribeActiveRoom = database.collection('rooms').doc(String(roomId)).onSnapshot(function (doc) {
+      if (!doc || !doc.exists || Number(activeRoomId) !== Number(roomId)) return;
+      var updated = normalizeRoom(doc.data() || {});
+      var idx = localRoomsCache.findIndex(function (r) { return Number(r.id) === Number(updated.id); });
+      if (idx >= 0) localRoomsCache[idx] = updated;
+      window.rooms = localRoomsCache;
+      roomMics = updated.micSlots.slice();
+      window.roomMics = roomMics;
+      renderRoomsGrid();
+      renderActiveRoomModal();
+    }, function () {});
+  }
+
+  function attachKickListener() {
+    if (typeof unsubscribeKickListener === 'function') {
+      try { unsubscribeKickListener(); } catch (e) {}
+      unsubscribeKickListener = null;
+    }
+    var me = getMe();
+    var database = initFirestore();
+    if (!database || !me.id) return;
+
+    var enteredAt = Date.now();
+    unsubscribeKickListener = database.collection('users').doc(String(me.id)).onSnapshot(function (doc) {
+      if (!doc || !doc.exists || !activeRoomId) return;
+      var d = doc.data() || {};
+      var kickedAt = Number(d.kickedAt || 0);
+      if (kickedAt > enteredAt) {
+        alert('👢 تم إخراجك من الغرفة بواسطة الإدارة');
+        window.leaveActiveRoom();
+        if (typeof window.closeInspectedUserCard === 'function') {
+          window.closeInspectedUserCard();
+        }
+      }
+    }, function () {});
+  }
+
+  function attachRoomsCollectionListener() {
+    if (typeof unsubscribeRooms === 'function') {
+      try { unsubscribeRooms(); } catch (e) {}
+      unsubscribeRooms = null;
+    }
+    var database = initFirestore();
+    if (!database) return;
+
+    unsubscribeRooms = database.collection('rooms').limit(40).onSnapshot(function (snap) {
+      if (!snap || snap.empty) return;
+      var mapById = {};
+      localRoomsCache.forEach(function (r) {
+        mapById[Number(r.id)] = normalizeRoom(r);
+      });
+      snap.forEach(function (doc) {
+        var norm = normalizeRoom(doc.data() || {});
+        mapById[Number(norm.id)] = norm;
+      });
+      localRoomsCache = Object.keys(mapById).map(function (k) { return mapById[k]; });
+      window.rooms = localRoomsCache;
+      saveLocalRooms(localRoomsCache);
+      renderRoomsGrid();
+    }, function () {});
+  }
+
+  window.initRooms = function () {
+    initFirestore();
+    localRoomsCache = loadLocalRooms();
+    window.rooms = localRoomsCache;
+    renderRoomsGrid();
+    attachRoomsCollectionListener();
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', window.initRooms);
+  } else {
+    window.initRooms();
+  }
+})();
