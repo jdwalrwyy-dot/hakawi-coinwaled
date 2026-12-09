@@ -4,7 +4,7 @@
   var TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
 
   var FIREBASE_CONFIG = {
-    apiKey: "AIzaSyD-gSaq6GIuHeVUO-ZVLT3q8O-zPMouRtU",
+    apiKey: "AIzaSyD-gSaq6GIuHeVUO-ZVLT3qBO-zPMouRtU",
     authDomain: "waled-8d03c.firebaseapp.com",
     projectId: "waled-8d03c",
     storageBucket: "waled-8d03c.firebasestorage.app",
@@ -470,7 +470,7 @@
               <div class="px-3 py-2 bg-[#1B0736] border-b border-[#FFD700]/25 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
                   <button type="button" onclick="backToChats()" class="px-2 py-1 rounded-lg bg-white/10 text-xs font-bold shrink-0">→</button>
-                  <div onclick="${!isGroup && ch.targetId ? `openMessageUserCard('${esc(ch.targetId)}','${esc(ch.name)}','${esc(ch.av || '👤')}')` : ''}" class="flex items-center gap-2 min-w-0 ${!isGroup && ch.targetId ? 'cursor-pointer' : ''}">
+                  <div onclick="${!isGroup && ch.targetId ? `openMessageUserCard('${esc(ch.targetId)}','${esc(ch.name)}','${esc(ch.av || '👤')}');` : ''}" class="flex items-center gap-2 min-w-0 ${!isGroup && ch.targetId ? 'cursor-pointer' : ''}">
                     <span class="text-xl shrink-0">${esc(ch.av || (isGroup ? '👥' : '👤'))}</span>
                     <div class="min-w-0">
                       <h4 class="text-xs font-black text-white truncate">${esc(ch.name)}</h4>
@@ -779,7 +779,11 @@
 
     if (triggerEl) {
       triggerEl.onclick = function () {
-        openMessageUserCard(st.userId, st.userName, st.av || '👑');
+        var targetId = st.userId;
+        var targetName = st.userName;
+        var targetAv = st.av || '👑';
+        window.closeStoryViewer();
+        openMessageUserCard(targetId, targetName, targetAv);
       };
     }
     if (avEl) avEl.innerText = st.av || '👑';
