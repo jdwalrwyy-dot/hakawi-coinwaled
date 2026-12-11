@@ -361,49 +361,21 @@
 
   window.openRoomUserCard = function (userObj, slotSpeaking) {
     if (!userObj || (!userObj.id && !userObj.name)) return;
-
     var room = (localRoomsCache || []).find(function (r) {
       return Number(r.id) === Number(activeRoomId);
     });
-
     var payload = Object.assign({}, userObj, {
       id: String(userObj.id || ('u_' + userObj.name)),
       name: String(userObj.name || ('عضو ' + userObj.id)),
       av: String(userObj.av || '👑')
     });
-
-    if (room) {
-      if (!payload.currentRoomId) payload.currentRoomId = String(room.id);
-      if (!payload.currentRoomTitle) payload.currentRoomTitle = room.title;
+    if (room && !payload.currentRoomId) {
+      payload.currentRoomId = String(room.id);
+      payload.currentRoomTitle = room.title;
+      payload.isSpeaking = Boolean(slotSpeaking);
     }
-
-    if (typeof slotSpeaking === 'boolean') {
-      payload.isSpeaking = slotSpeaking;
-    } else {
-      payload.isSpeaking = Boolean(payload.isSpeaking);
-    }
-
-    // Use the full user card only; do not create the simplified fallback card.
-    if (typeof window.openInspectedUserCard !== 'function') {
-      console.error('openInspectedUserCard is not available.');
-      return;
-    }
-
-    try {
+    if (typeof window.openInspectedUserCard === 'function') {
       window.openInspectedUserCard(payload);
-
-      // Keep the real user card above the active room and outside app stacking contexts.
-      var userCard = document.getElementById('hikawi-user-card-modal');
-      if (userCard) {
-        if (userCard.parentNode !== document.body) {
-          document.body.appendChild(userCard);
-        }
-        userCard.style.setProperty('position', 'fixed', 'important');
-        userCard.style.setProperty('inset', '0', 'important');
-        userCard.style.setProperty('z-index', '2147483647', 'important');
-      }
-    } catch (error) {
-      console.error('Failed to open the user card:', error);
     }
   };
 
