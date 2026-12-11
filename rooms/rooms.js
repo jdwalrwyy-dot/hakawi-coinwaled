@@ -353,7 +353,11 @@
     window.setHikawiUserRoomPresence(roomObj.id, roomObj.title, speakingFlag);
   }
 
-  function elevateUserCardLayer() {
+  function forceUserCardOnTop() {
+    var roomModal = document.getElementById('hikawi-active-room-modal');
+    if (roomModal) {
+      roomModal.style.setProperty('z-index', '40', 'important');
+    }
     var selectors = [
       '#inspected-user-card',
       '#user-profile-card',
@@ -363,9 +367,15 @@
     ];
     selectors.forEach(function (sel) {
       try {
-        var els = document.querySelectorAll(sel);
-        els.forEach(function (el) {
-          el.style.zIndex = '9999';
+        document.querySelectorAll(sel).forEach(function (el) {
+          if (el.parentElement && el.parentElement !== document.body && el.closest('#hikawi-active-room-modal')) {
+            document.body.appendChild(el);
+          }
+          el.style.setProperty('position', 'fixed', 'important');
+          el.style.setProperty('z-index', '2147483647', 'important');
+          if (el.parentElement && el.parentElement !== document.body) {
+            el.parentElement.style.setProperty('z-index', '2147483646', 'important');
+          }
         });
       } catch (e) {}
     });
@@ -386,10 +396,11 @@
       payload.currentRoomTitle = room.title;
       payload.isSpeaking = Boolean(slotSpeaking);
     }
-    elevateUserCardLayer();
+    forceUserCardOnTop();
     if (typeof window.openInspectedUserCard === 'function') {
       window.openInspectedUserCard(payload);
-      setTimeout(elevateUserCardLayer, 20);
+      setTimeout(forceUserCardOnTop, 20);
+      setTimeout(forceUserCardOnTop, 80);
     }
   };
 
@@ -437,7 +448,8 @@
     var container = document.getElementById('modals-container') || document.body;
     modal = document.createElement('div');
     modal.id = 'hikawi-active-room-modal';
-    modal.className = 'hidden fixed inset-0 z-[60] bg-[#0B0217]/95 backdrop-blur-md flex flex-col justify-between p-4';
+    modal.className = 'hidden fixed inset-0 z-[40] bg-[#0B0217]/95 backdrop-blur-md flex flex-col justify-between p-4';
+    modal.style.setProperty('z-index', '40', 'important');
     container.appendChild(modal);
     return modal;
   }
@@ -523,6 +535,7 @@
       '</div>';
 
     modal.classList.remove('hidden');
+    modal.style.setProperty('z-index', '40', 'important');
   }
 
   function persistRoomUpdate(roomObj) {
