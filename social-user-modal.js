@@ -1,10 +1,7 @@
 (function () {
-  'use strict';
-
   var SOCIAL_STATE_KEY = 'hikawi_social_relations_v1';
   var BLOCKED_PREFIX = 'hikawi_queen_blocked_v2_';
   var REPORTS_KEY = 'hikawi_queen_reports_v1';
-
   var FIREBASE_CFG = {
     apiKey: "AIzaSyD-gSaq6GIuHeVUO-ZVLT3qBO-zPMouRtU",
     authDomain: "waled-8d03c.firebaseapp.com",
@@ -52,10 +49,6 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
-  }
-
-  function escAttr(str) {
-    return escHtml(str).replace(/'/g, '&#39;');
   }
 
   function getActiveUserId() {
@@ -125,14 +118,6 @@
     }
   }
 
-  function removeConflictingOverlays() {
-    var instant = document.getElementById('hikawi-room-instant-card');
-    if (instant) instant.remove();
-    if (typeof window.closeStoryViewer === 'function') {
-      try { window.closeStoryViewer(); } catch (e) {}
-    }
-  }
-
   window.setHikawiUserRoomPresence = function (roomId, roomTitle, isSpeaking) {
     var uid = String((window.currentUser && window.currentUser.id) || '').trim();
     var database = getDb();
@@ -181,7 +166,6 @@
       if (d.name) currentTarget.name = d.name;
       if (d.av) currentTarget.av = d.av;
       if (d.bio) currentTarget.bio = d.bio;
-      if (d.photo) currentTarget.photo = d.photo;
       renderCard();
     }, function () {});
   }
@@ -197,8 +181,7 @@
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'hikawi-user-card-modal';
-      modal.className = 'hidden fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4';
-      modal.style.setProperty('z-index', '95', 'important');
+      modal.className = 'hidden fixed inset-0 z-[70] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4';
       modal.setAttribute('onclick', 'if(event.target===this)closeInspectedUserCard()');
       container.appendChild(modal);
     }
@@ -207,7 +190,6 @@
 
   function renderCard() {
     if (!currentTarget) return;
-    removeConflictingOverlays();
     var modal = ensureModalContainer();
     var bucket = getUserBucket();
     var tid = String(currentTarget.id);
@@ -243,12 +225,12 @@
 
         '<div class="flex flex-col items-center text-center pt-1 space-y-1.5">' +
           (currentTarget.photo
-            ? '<img src="' + escAttr(currentTarget.photo) + '" class="w-16 h-16 rounded-full object-cover border-2 border-[#FFD700]" />'
+            ? '<img src="' + escHtml(currentTarget.photo) + '" class="w-16 h-16 rounded-full object-cover border-2 border-[#FFD700]" />'
             : '<div class="w-16 h-16 rounded-full bg-[#2A0D4E] border-2 border-[#FFD700] flex items-center justify-center text-3xl">' + escHtml(currentTarget.av || '👑') + '</div>') +
           '<h3 class="text-sm font-black text-white">' + escHtml(currentTarget.name) + '</h3>' +
           '<div class="flex items-center gap-1.5 bg-black/35 border border-[#FFD700]/35 px-3 py-1 rounded-full">' +
             '<span class="text-[11px] font-black text-[#FFD700]">ID: ' + escHtml(tid) + '</span>' +
-            '<button type="button" data-copy-id="' + escAttr(tid) + '" onclick="copyInspectedUserId(this.getAttribute(\'data-copy-id\'))" class="text-xs px-1.5 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-white" title="نسخ الـ ID">📋 نسخ</button>' +
+            '<button type="button" onclick="copyInspectedUserId(\'' + escHtml(tid) + '\')" class="text-xs px-1.5 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-white" title="نسخ الـ ID">📋 نسخ</button>' +
           '</div>' +
           '<p class="text-[11px] text-purple-200/85">' + escHtml(currentTarget.bio || 'عضو في حكاوي كوين ✨') + '</p>' +
         '</div>' +
@@ -304,38 +286,23 @@
       '</div>';
 
     modal.classList.remove('hidden');
-    modal.style.setProperty('z-index', '95', 'important');
   }
 
   window.openInspectedUserCard = function (userObj) {
     if (!userObj || (!userObj.id && !userObj.name)) return;
     loadRelState();
-    var cleanId = String(userObj.id || ('u_' + userObj.name)).trim();
-    var known = ALL_KNOWN_USERS.find(function (x) { return String(x.id) === cleanId; }) || {};
-
     currentTarget = {
-      id: cleanId,
-      name: userObj.name || known.name || ('عضو ' + cleanId),
-      av: userObj.av || known.av || '👑',
-      photo: userObj.photo || known.photo || '',
-      bio: userObj.bio || known.bio || 'عضو في حكاوي كوين ✨',
+      id: String(userObj.id || ('u_' + userObj.name)),
+      name: userObj.name || ('عضو ' + userObj.id),
+      av: userObj.av || '👑',
+      photo: userObj.photo || '',
+      bio: userObj.bio || 'عضو في حكاوي كوين ✨',
       currentRoomId: userObj.currentRoomId || '',
       currentRoomTitle: userObj.currentRoomTitle || '',
       isSpeaking: Boolean(userObj.isSpeaking)
     };
     renderCard();
     attachRealtimeTargetListener(currentTarget);
-  };
-
-  window.openMessageUserCard = function (userId, name, av) {
-    var cleanId = String(userId || '').trim();
-    if (!cleanId && !name) return;
-    window.openInspectedUserCard({
-      id: cleanId || ('u_' + name),
-      name: name || ('عضو ' + cleanId),
-      av: av || '👤',
-      bio: 'عضو في حكاوي كوين ✨'
-    });
   };
 
   window.trackInspectedUserRoom = function () {
@@ -345,16 +312,15 @@
     if (typeof window.switchTab === 'function') {
       window.switchTab('rooms');
     }
-    if (typeof window.enterRoom === 'function') {
-      window.enterRoom(rid);
-    } else if (typeof window.openRoomModal === 'function') {
+    if (typeof window.openRoomModal === 'function') {
       window.openRoomModal(rid);
+    } else {
+      alert('📍 جاري الانتقال إلى الغرفة #' + rid);
     }
   };
 
   window.closeInspectedUserCard = function () {
     stopTargetListener();
-    removeConflictingOverlays();
     var modal = document.getElementById('hikawi-user-card-modal');
     if (modal) modal.classList.add('hidden');
     currentTarget = null;
@@ -401,10 +367,12 @@
     var tid = String(currentTarget.id);
     var name = currentTarget.name || ('عضو ' + tid);
 
+    // already friends -> unfriend
     var friendIdx = bucket.friends.indexOf(tid);
     if (friendIdx !== -1) {
       if (!confirm('هل تريد إلغاء الصداقة مع ' + name + '؟')) return;
       bucket.friends.splice(friendIdx, 1);
+      // also remove from following if you want strict separation; keep following independent
       saveRelState();
       renderCard();
       alert('تم إلغاء الصداقة مع ' + name + ' ✅');
@@ -414,6 +382,8 @@
     var reqIdx = bucket.requests.indexOf(tid);
     if (reqIdx === -1) {
       bucket.requests.push(tid);
+      // auto-accept for demo/local so button can become "إلغاء الصداقة" quickly if desired
+      // keep request state only; friendship accepted manually later
       saveRelState();
       renderCard();
       alert('تم إرسال طلب صداقة إلى ' + name + ' 🤝');
@@ -430,8 +400,10 @@
     var target = currentTarget;
     window.closeInspectedUserCard();
 
+    // داخل الغرفة الصوتية
     if (typeof window.openGifts === 'function') {
       if (typeof window.selectGiftTarget === 'function') {
+        // نحاول نلاقي المايك بتاع المستخدم لو موجود
         var micIdx = -1;
         if (window.roomMics && Array.isArray(window.roomMics)) {
           for (var i = 0; i < window.roomMics.length; i++) {
@@ -498,7 +470,7 @@
       }
     } catch (e) {}
     var database = getDb();
-    if (database && myId && myId !== 'guest_user' && typeof firebase !== 'undefined' && firebase.firestore && firebase.firestore.FieldValue) {
+    if (database && myId && myId !== 'guest_user') {
       database.collection('users').doc(myId).set({
         blockedIds: firebase.firestore.FieldValue.arrayUnion(String(target.id)),
         updatedAt: Date.now()
@@ -542,12 +514,8 @@
 
   loadRelState();
 })();
-```[span_12](start_span)[span_12](end_span)[span_13](start_span)[span_13](end_span)[span_14](start_span)[span_14](end_span)[span_15](start_span)[span_15](end_span)
+```[span_1](start_span)[span_1](end_span)
 
----
+يمكنك نسخ الكود مباشرة من زر النسخ في أعلى يسار مربع الكود أعلاه وحفظه داخل ملف `social-user-modal.js` دون لصقه داخل ملف `HTML`[span_2](start_span)[span_2](end_span)[span_3](start_span)[span_3](end_span).
 
-### خطوات الرفع والتحقق على GitHub
-
-http://googleusercontent.com/lmdx_content/fLiJinphEfvJYyCqnkgzXIQlYyXNmeehLcOuTztQmAQYPrgsxWydloBzpigMWKbipqsKUqFsPiWLbiLGsLdhPlQYzIWwbApAadsXisDfgRsvisEmJlAUCLQlTClGDmLCtlDuiLLGNYDeHAxVuLAfSbIplmmiFiwZZZotLvjwPnTVbDUfEpkemkBDwAUrEQQdeTmgfAdynuZZYtigWdFruSsGenTIzQsgnUMvKdAgtBLndEHmUpVijRxmRtGdwCyfWFBDuJWwqBzWLPMfiJuquAHYSFJmqCVjXioGdLKxhMHzMEMooXNsNtsRaRUXbeHYiHBZeRthxXIMFjghrsfjgkqWIuwvICTsCmgctOJJfbqOeKAdcnakxJHYvTbkZTvXINCqGvwsgiOpfsPwqTLGRuMsftKsrIGgkqwbveWHoSaLAyvxTSBpNkkeTGRYShtuFCBdyOUHPTuhFYcALepEgdcQsPvtqvxyDFOSEIuGyFTkmqfldyEghtCRevnPOHANCPEQnFXaxrbDLvVZQtjIGFmqzDYstySkzbMaoUuGZeHdBAvxrXJxUeYzloaTHogtIxnZxjMcKbjNgtbKDwDgAevdCKwuxzRVKSaAPMGrFPnlFRYxBdadQsuXDFiOJogSkHHGwjIROjpYJdIYTydGlbglkIxAfeoAPFhLWnCIrpZSfyPhEFuAsWOztZHfUOnFFEIcEJvXPPgqnCNlAUtYnwvSTyftLEuUzTPhBllRsE52029
-
-http://googleusercontent.com/lmdx_content/rlrhPUeWlUoBwLgNLUMxDRIQZRUkrXFEpVMVijZVEKRhPwpHuwAvZhChUNdnuXtoUqZTkgCQWxHtYBiwqViOAKnXtfrHHTGZbFMqJzQTdCqcpmPJiiPppDrRZotouOBjsJVuTqbaaQnTsCaOMmYAuqnGiMbZZzHktLtJmaYFBoQBvFqpKedwNBOPKQznlHZoxaQKaqpwsRJnXtXkTMtXDLABmNxbJfOaLmyZuMAjyapGmfvNmhanqjtApvoBomGwVFzjHfFpqERUf52030
+http://googleusercontent.com/lmdx_content/hVXwUBoefwUiQPHUETFKwTlEsFxeYYkyxAirQevxKZWPXXnEzqBSyBQoZmclWZfPLDEopPUMedsBmBRteRKhJPwtyBFvPlhpDvJcNYwblPaqAxqaGOyJRnvGEnqPYUWLvFzwdaVyoMgdXQHxnJzXqpDNQVJikLCBLiRVsToGcdbNojshpjwcMIPOuuHpFkSReLfFWNdqnuRSEdSmQatNbaSAWqZiFHCxxpNlxxEuUxiVAGMAuncMaxcmMwtGOFQPdgURrRbluTkOWsFu27570
