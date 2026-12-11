@@ -3,7 +3,8 @@
 
   var ROOMS_STORAGE_KEY = 'hikawi_queen_rooms_v3';
   var ADMIN_ROOM_ID = 111;
-  var ACTIVE_WINDOW_MS = 35000;
+  var ACTIVE_WINDOW_MS = 25000;
+  var HEARTBEAT_MS = 12000;
   var AGORA_APP_ID = '3cffcd6d1d8e421f94e329c440bd976b';
 
   var FIREBASE_CONFIG = {
@@ -20,6 +21,7 @@
   var unsubscribeRooms = null;
   var unsubscribeActiveRoom = null;
   var unsubscribeKickListener = null;
+  var seatHeartbeatTimer = null;
   var activeRoomId = null;
   var localRoomsCache = [];
   var roomMics = [];
@@ -225,7 +227,11 @@
 
     try {
       if (!localAudioTrack) {
-        localAudioTrack = await window.AgoraRTC.createMicrophoneAudioTrack();
+        localAudioTrack = await window.AgoraRTC.createMicrophoneAudioTrack({
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        });
       }
       await agoraClient.publish([localAudioTrack]);
     } catch (e) {
@@ -274,8 +280,8 @@
 
   function isSlotActive(slot, roomStamp, nowMs) {
     if (!slot || !slot.user || !slot.user.id) return false;
-    var stamp = Number(slot.lastSeen || slot.updatedAt || roomStamp || 0);
-    if (!stamp) return true;
+    var stamp = Number(slot.lastSeen || slot.updatedAt || 0);
+    if (!stamp) return (nowMs - Number(roomStamp || 0)) <= ACTIVE_WINDOW_MS;
     return (nowMs - stamp) <= ACTIVE_WINDOW_MS;
   }
 
@@ -314,7 +320,7 @@
         } : null,
         muted: active ? Boolean(s && s.muted) : false,
         speaking: active ? Boolean(s && s.speaking) : false,
-        lastSeen: active ? Number((s && s.lastSeen) || r.updatedAt || now) : 0
+        lastSeen: active ? Number((s && s.lastSeen) || now) : 0
       };
     });
 
@@ -487,6 +493,9 @@
 
     var me = getMe();
     var slots = roomMics.length ? roomMics : buildEmptySlots(room.mics);
+    var isOnMic = slots.some(function (s) {
+      return s && s.user && String(s.user.id) === String(me.id);
+    });
     var hostJson = escHtml(JSON.stringify({
       id: String(room.host.id || room.id),
       name: String(room.host.name || 'مضيف'),
@@ -547,7 +556,9 @@
       '</div>' +
 
       '<div class="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">' +
-        '<button type="button" onclick="toggleMySpeakingState()" class="py-2.5 rounded-xl bg-[#260B47] border border-[#FFD700]/45 text-[#FFD700] text-xs font-black">🎙️ تبديل حالة التحدث</button>' +
+        '<button type="button" onclick="toggleMySpeakingState()" class="py-2.5 rounded-xl bg-[#260B47] border border-[#FFD700]/45 text-[#FFD700] text-xs font-black">' +
+          (isOnMic ? '🎙️ تبديل الصوت' : '🎙️ اصعد للمايك أولاً') +
+        '</button>' +
         '<button type="button" onclick="leaveActiveRoom()" class="py-2.5 rounded-xl bg-white/10 text-white text-xs font-black">مغادرة الغرفة</button>' +
       '</div>';
 
@@ -574,6 +585,38 @@
     }
   }
 
+  function stopSeatHeartbeat() {
+    if (seatHeartbeatTimer) {
+      clearInterval(seatHeartbeatTimer);
+      seatHeartbeatTimer = null;
+    }
+  }
+
+  function startSeatHeartbeat() {
+    stopSeatHeartbeat();
+    seatHeartbeatTimer = setInterval(function () {
+      if (!activeRoomId) return;
+      var me = getMe();
+      if (!me.id) return;
+      var room = (localRoomsCache || []).find(function (r) { return Number(r.id) === Number(activeRoomId); });
+      if (!room) return;
+      var changed = false;
+      var now = Date.now();
+      room.micSlots = (room.micSlots || []).map(function (s) {
+        if (s && s.user && String(s.user.id) === String(me.id)) {
+          changed = true;
+          return Object.assign({}, s, { lastSeen: now });
+        }
+        return s;
+      });
+      if (changed) {
+        roomMics = room.micSlots.slice();
+        window.roomMics = roomMics;
+        persistRoomUpdate(room);
+      }
+    }, HEARTBEAT_MS);
+  }
+
   function releaseMyMicSeatSync() {
     var me = getMe();
     var targetRoomId = activeRoomId;
@@ -586,7 +629,7 @@
       prevRoom.micSlots = (prevRoom.micSlots || []).map(function (s) {
         if (s && s.user && String(s.user.id) === String(me.id)) {
           released = true;
-          return Object.assign({}, s, { user: null, speaking: false, muted: false, lastSeen: 0 });
+          return { index: s.index, user: null, muted: false, speaking: false, lastSeen: 0 };
         }
         return s;
       });
@@ -598,7 +641,7 @@
     roomMics = (roomMics || []).map(function (s) {
       if (s && s.user && String(s.user.id) === String(me.id)) {
         released = true;
-        return Object.assign({}, s, { user: null, speaking: false, muted: false, lastSeen: 0 });
+        return { index: s.index, user: null, muted: false, speaking: false, lastSeen: 0 };
       }
       return s;
     });
@@ -630,6 +673,7 @@
     window.roomMics = roomMics;
 
     syncRoomPresence(room, false);
+    startSeatHeartbeat();
     renderActiveRoomModal();
     attachActiveRoomListener(idNum);
     attachKickListener();
@@ -637,6 +681,7 @@
   };
 
   window.leaveActiveRoom = function () {
+    stopSeatHeartbeat();
     releaseMyMicSeatSync();
     leaveAgoraChannelOnly();
 
@@ -717,7 +762,7 @@
       if (s && s.user && String(s.user.id) === String(me.id)) {
         hasMySlot = true;
         nextSpeaking = !Boolean(s.speaking);
-        return Object.assign({}, s, { speaking: nextSpeaking, lastSeen: Date.now() });
+        return Object.assign({}, s, { speaking: nextSpeaking, muted: !nextSpeaking, lastSeen: Date.now() });
       }
       return s;
     });
@@ -825,18 +870,31 @@
     }, function () {});
   }
 
+  function autoReleaseOnExit() {
+    if (!activeRoomId) return;
+    stopSeatHeartbeat();
+    releaseMyMicSeatSync();
+    unpublishAndStopMic();
+    syncRoomPresence(null, false);
+    renderActiveRoomModal();
+  }
+
   document.addEventListener('visibilitychange', function () {
     if (document.hidden && activeRoomId) {
-      releaseMyMicSeatSync();
-      unpublishAndStopMic();
-      renderActiveRoomModal();
+      autoReleaseOnExit();
     }
   });
 
   window.addEventListener('pagehide', function () {
     if (activeRoomId) {
-      releaseMyMicSeatSync();
+      autoReleaseOnExit();
       leaveAgoraChannelOnly();
+    }
+  });
+
+  window.addEventListener('beforeunload', function () {
+    if (activeRoomId) {
+      autoReleaseOnExit();
     }
   });
 
