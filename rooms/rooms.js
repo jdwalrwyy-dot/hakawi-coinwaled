@@ -4,6 +4,7 @@
   var ROOMS_STORAGE_KEY = 'hikawi_queen_rooms_v3';
   var ADMIN_ROOM_ID = 111;
   var ACTIVE_WINDOW_MS = 35000;
+  var AGORA_APP_ID = '3cffcd6d1d8e421f94e329c440bd976b';
 
   var FIREBASE_CONFIG = {
     apiKey: "AIzaSyD-gSaq6GIuHeVUO-ZVLT3qBO-zPMouRtU",
@@ -22,6 +23,11 @@
   var activeRoomId = null;
   var localRoomsCache = [];
   var roomMics = [];
+
+  var agoraClient = null;
+  var localAudioTrack = null;
+  var joinedAgoraChannel = null;
+  var isAgoraJoining = false;
 
   var THEMES = {
     queen: 'from-[#3B0D6E] via-[#1B0636] to-[#0D021C] border-[#FFD700]/60',
@@ -147,6 +153,116 @@
     };
   }
 
+  function getAgoraTokenForRoom(roomId, userId) {
+    if (typeof window.getHikawiAgoraToken === 'function') {
+      return window.getHikawiAgoraToken(roomId, userId) || null;
+    }
+    if (window.HIKAWI_AGORA_TOKEN) {
+      return String(window.HIKAWI_AGORA_TOKEN);
+    }
+    try {
+      var saved = localStorage.getItem('hikawi_agora_token_' + String(roomId)) ||
+                  localStorage.getItem('hikawi_agora_token');
+      return saved ? String(saved).trim() : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function ensureAgoraClient() {
+    if (!window.AgoraRTC) return null;
+    if (!agoraClient) {
+      agoraClient = window.AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
+      agoraClient.on('user-published', async function (user, mediaType) {
+        try {
+          await agoraClient.subscribe(user, mediaType);
+          if (mediaType === 'audio' && user.audioTrack) {
+            user.audioTrack.play();
+          }
+        } catch (e) {}
+      });
+      agoraClient.on('user-unpublished', function (user) {
+        try {
+          if (user && user.audioTrack) {
+            user.audioTrack.stop();
+          }
+        } catch (e) {}
+      });
+    }
+    return agoraClient;
+  }
+
+  async function joinAgoraChannel(roomId, userId) {
+    if (!window.AgoraRTC || !AGORA_APP_ID || isAgoraJoining) return;
+    var client = ensureAgoraClient();
+    if (!client) return;
+
+    var channelName = 'hikawi_room_' + String(roomId);
+    if (joinedAgoraChannel === channelName && client.connectionState === 'CONNECTED') {
+      return;
+    }
+
+    isAgoraJoining = true;
+    try {
+      if (joinedAgoraChannel && joinedAgoraChannel !== channelName) {
+        await leaveAgoraChannelOnly();
+      }
+      var token = getAgoraTokenForRoom(roomId, userId);
+      var numericUid = Number(userId);
+      var joinUid = Number.isFinite(numericUid) && numericUid > 0 ? numericUid : null;
+      await client.join(AGORA_APP_ID, channelName, token, joinUid);
+      joinedAgoraChannel = channelName;
+    } catch (e) {
+      console.warn('Agora join warning:', e && e.message);
+    } finally {
+      isAgoraJoining = false;
+    }
+  }
+
+  async function publishAgoraMic(roomId, userId) {
+    await joinAgoraChannel(roomId, userId);
+    if (!agoraClient || joinedAgoraChannel !== ('hikawi_room_' + String(roomId))) return;
+
+    try {
+      if (!localAudioTrack) {
+        localAudioTrack = await window.AgoraRTC.createMicrophoneAudioTrack();
+      }
+      await agoraClient.publish([localAudioTrack]);
+    } catch (e) {
+      console.warn('Agora publish mic warning:', e && e.message);
+    }
+  }
+
+  async function setAgoraMicMuted(muted) {
+    if (!localAudioTrack) return;
+    try {
+      await localAudioTrack.setMuted(Boolean(muted));
+    } catch (e) {}
+  }
+
+  async function unpublishAndStopMic() {
+    try {
+      if (localAudioTrack) {
+        if (agoraClient && joinedAgoraChannel) {
+          try { await agoraClient.unpublish([localAudioTrack]); } catch (e) {}
+        }
+        try { localAudioTrack.stop(); } catch (e) {}
+        try { localAudioTrack.close(); } catch (e) {}
+        localAudioTrack = null;
+      }
+    } catch (e) {}
+  }
+
+  async function leaveAgoraChannelOnly() {
+    await unpublishAndStopMic();
+    if (agoraClient) {
+      try {
+        await agoraClient.leave();
+      } catch (e) {}
+    }
+    joinedAgoraChannel = null;
+  }
+
   function buildEmptySlots(count) {
     var n = Math.max(1, Math.min(30, Number(count || 10)));
     var arr = [];
@@ -237,6 +353,24 @@
     window.setHikawiUserRoomPresence(roomObj.id, roomObj.title, speakingFlag);
   }
 
+  function elevateUserCardLayer() {
+    var selectors = [
+      '#inspected-user-card',
+      '#user-profile-card',
+      '#user-card-modal',
+      '[data-inspected-user-card]',
+      '.inspected-user-card'
+    ];
+    selectors.forEach(function (sel) {
+      try {
+        var els = document.querySelectorAll(sel);
+        els.forEach(function (el) {
+          el.style.zIndex = '9999';
+        });
+      } catch (e) {}
+    });
+  }
+
   window.openRoomUserCard = function (userObj, slotSpeaking) {
     if (!userObj || (!userObj.id && !userObj.name)) return;
     var room = (localRoomsCache || []).find(function (r) {
@@ -252,8 +386,10 @@
       payload.currentRoomTitle = room.title;
       payload.isSpeaking = Boolean(slotSpeaking);
     }
+    elevateUserCardLayer();
     if (typeof window.openInspectedUserCard === 'function') {
       window.openInspectedUserCard(payload);
+      setTimeout(elevateUserCardLayer, 20);
     }
   };
 
@@ -408,6 +544,40 @@
     }
   }
 
+  function releaseMyMicSeatSync() {
+    var me = getMe();
+    var targetRoomId = activeRoomId;
+    if (!targetRoomId || !me.id) return false;
+
+    var prevRoom = (localRoomsCache || []).find(function (r) { return Number(r.id) === Number(targetRoomId); });
+    var released = false;
+
+    if (prevRoom) {
+      prevRoom.micSlots = (prevRoom.micSlots || []).map(function (s) {
+        if (s && s.user && String(s.user.id) === String(me.id)) {
+          released = true;
+          return Object.assign({}, s, { user: null, speaking: false, muted: false, lastSeen: 0 });
+        }
+        return s;
+      });
+      if (released) {
+        persistRoomUpdate(prevRoom);
+      }
+    }
+
+    roomMics = (roomMics || []).map(function (s) {
+      if (s && s.user && String(s.user.id) === String(me.id)) {
+        released = true;
+        return Object.assign({}, s, { user: null, speaking: false, muted: false, lastSeen: 0 });
+      }
+      return s;
+    });
+    window.roomMics = roomMics;
+    return released;
+  }
+
+  window.releaseCurrentUserMicSeat = releaseMyMicSeatSync;
+
   window.enterRoom = function (roomId) {
     var idNum = Number(roomId);
     var room = (localRoomsCache || []).find(function (r) { return Number(r.id) === idNum; });
@@ -433,21 +603,12 @@
     renderActiveRoomModal();
     attachActiveRoomListener(idNum);
     attachKickListener();
+    joinAgoraChannel(idNum, me.id);
   };
 
   window.leaveActiveRoom = function () {
-    var me = getMe();
-    var prevRoom = (localRoomsCache || []).find(function (r) { return Number(r.id) === Number(activeRoomId); });
-
-    if (prevRoom && me.id) {
-      prevRoom.micSlots = (prevRoom.micSlots || []).map(function (s) {
-        if (s && s.user && String(s.user.id) === String(me.id)) {
-          return Object.assign({}, s, { user: null, speaking: false, muted: false, lastSeen: 0 });
-        }
-        return s;
-      });
-      persistRoomUpdate(prevRoom);
-    }
+    releaseMyMicSeatSync();
+    leaveAgoraChannelOnly();
 
     if (typeof unsubscribeActiveRoom === 'function') {
       try { unsubscribeActiveRoom(); } catch (e) {}
@@ -483,6 +644,7 @@
     if (slot.user && String(slot.user.id) === String(me.id)) {
       slots[slotIndex] = { index: slotIndex, user: null, muted: false, speaking: false, lastSeen: 0 };
       syncRoomPresence(room, false);
+      unpublishAndStopMic();
     } else if (!slot.user) {
       for (var i = 0; i < slots.length; i++) {
         if (slots[i] && slots[i].user && String(slots[i].user.id) === String(me.id)) {
@@ -493,10 +655,11 @@
         index: slotIndex,
         user: { id: me.id, name: me.name, av: me.av },
         muted: false,
-        speaking: false,
+        speaking: true,
         lastSeen: Date.now()
       };
-      syncRoomPresence(room, false);
+      syncRoomPresence(room, true);
+      publishAgoraMic(room.id, me.id);
     } else {
       window.openRoomUserCard(slot.user, Boolean(slot.speaking));
       return;
@@ -517,14 +680,19 @@
     if (!room) return;
 
     var nextSpeaking = false;
+    var hasMySlot = false;
     room.micSlots = (room.micSlots || []).map(function (s) {
       if (s && s.user && String(s.user.id) === String(me.id)) {
+        hasMySlot = true;
         nextSpeaking = !Boolean(s.speaking);
         return Object.assign({}, s, { speaking: nextSpeaking, lastSeen: Date.now() });
       }
       return s;
     });
 
+    if (!hasMySlot) return;
+
+    setAgoraMicMuted(!nextSpeaking);
     roomMics = room.micSlots.slice();
     window.roomMics = roomMics;
     if (typeof window.setHikawiUserSpeakingState === 'function') {
@@ -624,6 +792,21 @@
       renderRoomsGrid();
     }, function () {});
   }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && activeRoomId) {
+      releaseMyMicSeatSync();
+      unpublishAndStopMic();
+      renderActiveRoomModal();
+    }
+  });
+
+  window.addEventListener('pagehide', function () {
+    if (activeRoomId) {
+      releaseMyMicSeatSync();
+      leaveAgoraChannelOnly();
+    }
+  });
 
   window.initRooms = function () {
     initFirestore();
