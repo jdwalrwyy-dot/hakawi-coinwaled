@@ -353,21 +353,50 @@
     window.setHikawiUserRoomPresence(roomObj.id, roomObj.title, speakingFlag);
   }
 
-  function elevateUserCardLayer() {
-    var selectors = [
-      '#inspected-user-card',
-      '#user-profile-card',
-      '#user-card-modal',
-      '[data-inspected-user-card]',
-      '.inspected-user-card'
-    ];
-    selectors.forEach(function (sel) {
-      try {
-        var els = document.querySelectorAll(sel);
-        els.forEach(function (el) {
-          el.style.zIndex = '9999';
-        });
-      } catch (e) {}
+  function showInstantRoomCardFallback(userPayload) {
+    var existing = document.getElementById('hikawi-room-instant-card');
+    if (existing) existing.remove();
+
+    var overlay = document.createElement('div');
+    overlay.id = 'hikawi-room-instant-card';
+    overlay.style.cssText =
+      'position:fixed;inset:0;z-index:2147483647;background:rgba(8,2,18,0.82);' +
+      'display:flex;align-items:center;justify-content:center;padding:16px;';
+
+    var card = document.createElement('div');
+    card.style.cssText =
+      'width:100%;max-width:340px;background:linear-gradient(145deg,#2b0d4e,#140529);' +
+      'border:1px solid rgba(255,215,0,0.6);border-radius:24px;padding:20px;' +
+      'text-align:center;color:#fff;box-shadow:0 20px 50px rgba(0,0,0,0.8);';
+
+    var av = escHtml(userPayload.av || '👑');
+    var name = escHtml(userPayload.name || 'عضو');
+    var uid = escHtml(userPayload.id || '---');
+    var bio = escHtml(userPayload.bio || ('في ' + (userPayload.currentRoomTitle || 'الغرفة الصوتية')));
+
+    card.innerHTML =
+      '<div style="width:68px;height:68px;margin:0 auto 10px;border-radius:9999px;' +
+      'background:rgba(0,0,0,0.45);border:2px solid #FFD700;display:flex;align-items:center;' +
+      'justify-content:center;font-size:32px;">' + av + '</div>' +
+      '<div style="font-size:16px;font-weight:900;color:#FFD700;">' + name + '</div>' +
+      '<div style="font-size:11px;color:#d8b4fe;margin-top:2px;">ID: ' + uid + '</div>' +
+      '<div style="font-size:12px;color:#f3e8ff;background:rgba(0,0,0,0.3);' +
+      'border-radius:14px;padding:10px;margin:12px 0;">' + bio + '</div>' +
+      '<button type="button" id="hikawi-close-room-card-btn" style="width:100%;padding:10px;' +
+      'border-radius:14px;border:none;background:linear-gradient(135deg,#FFD700,#F59E0B);' +
+      'color:#1A0833;font-weight:900;font-size:13px;cursor:pointer;">إغلاق الكارت</button>';
+
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+
+    var closeBtn = document.getElementById('hikawi-close-room-card-btn');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', function () {
+        overlay.remove();
+      });
+    }
+    overlay.addEventListener('click', function (e) {
+      if (e.target === overlay) overlay.remove();
     });
   }
 
@@ -386,10 +415,9 @@
       payload.currentRoomTitle = room.title;
       payload.isSpeaking = Boolean(slotSpeaking);
     }
-    elevateUserCardLayer();
+    showInstantRoomCardFallback(payload);
     if (typeof window.openInspectedUserCard === 'function') {
-      window.openInspectedUserCard(payload);
-      setTimeout(elevateUserCardLayer, 20);
+      try { window.openInspectedUserCard(payload); } catch (e) {}
     }
   };
 
@@ -437,7 +465,8 @@
     var container = document.getElementById('modals-container') || document.body;
     modal = document.createElement('div');
     modal.id = 'hikawi-active-room-modal';
-    modal.className = 'hidden fixed inset-0 z-[60] bg-[#0B0217]/95 backdrop-blur-md flex flex-col justify-between p-4';
+    modal.className = 'hidden fixed inset-0 z-[40] bg-[#0B0217]/95 flex flex-col justify-between p-4';
+    modal.style.setProperty('z-index', '40', 'important');
     container.appendChild(modal);
     return modal;
   }
@@ -523,6 +552,7 @@
       '</div>';
 
     modal.classList.remove('hidden');
+    modal.style.setProperty('z-index', '40', 'important');
   }
 
   function persistRoomUpdate(roomObj) {
@@ -626,6 +656,8 @@
     syncRoomPresence(null, false);
     renderActiveRoomModal();
   };
+
+  window.leaveRoom = window.leaveActiveRoom;
 
   window.toggleRoomMicSlot = function (slotIndex) {
     if (!activeRoomId) return;
