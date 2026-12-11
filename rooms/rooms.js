@@ -359,71 +359,51 @@
     window.setHikawiUserRoomPresence(roomObj.id, roomObj.title, speakingFlag);
   }
 
-  function showInstantRoomCardFallback(userPayload) {
-    var existing = document.getElementById('hikawi-room-instant-card');
-    if (existing) existing.remove();
-
-    var overlay = document.createElement('div');
-    overlay.id = 'hikawi-room-instant-card';
-    overlay.style.cssText =
-      'position:fixed;inset:0;z-index:2147483647;background:rgba(8,2,18,0.82);' +
-      'display:flex;align-items:center;justify-content:center;padding:16px;';
-
-    var card = document.createElement('div');
-    card.style.cssText =
-      'width:100%;max-width:340px;background:linear-gradient(145deg,#2b0d4e,#140529);' +
-      'border:1px solid rgba(255,215,0,0.6);border-radius:24px;padding:20px;' +
-      'text-align:center;color:#fff;box-shadow:0 20px 50px rgba(0,0,0,0.8);';
-
-    var av = escHtml(userPayload.av || '👑');
-    var name = escHtml(userPayload.name || 'عضو');
-    var uid = escHtml(userPayload.id || '---');
-    var bio = escHtml(userPayload.bio || ('في ' + (userPayload.currentRoomTitle || 'الغرفة الصوتية')));
-
-    card.innerHTML =
-      '<div style="width:68px;height:68px;margin:0 auto 10px;border-radius:9999px;' +
-      'background:rgba(0,0,0,0.45);border:2px solid #FFD700;display:flex;align-items:center;' +
-      'justify-content:center;font-size:32px;">' + av + '</div>' +
-      '<div style="font-size:16px;font-weight:900;color:#FFD700;">' + name + '</div>' +
-      '<div style="font-size:11px;color:#d8b4fe;margin-top:2px;">ID: ' + uid + '</div>' +
-      '<div style="font-size:12px;color:#f3e8ff;background:rgba(0,0,0,0.3);' +
-      'border-radius:14px;padding:10px;margin:12px 0;">' + bio + '</div>' +
-      '<button type="button" id="hikawi-close-room-card-btn" style="width:100%;padding:10px;' +
-      'border-radius:14px;border:none;background:linear-gradient(135deg,#FFD700,#F59E0B);' +
-      'color:#1A0833;font-weight:900;font-size:13px;cursor:pointer;">إغلاق الكارت</button>';
-
-    overlay.appendChild(card);
-    document.body.appendChild(overlay);
-
-    var closeBtn = document.getElementById('hikawi-close-room-card-btn');
-    if (closeBtn) {
-      closeBtn.addEventListener('click', function () {
-        overlay.remove();
-      });
-    }
-    overlay.addEventListener('click', function (e) {
-      if (e.target === overlay) overlay.remove();
-    });
-  }
-
   window.openRoomUserCard = function (userObj, slotSpeaking) {
     if (!userObj || (!userObj.id && !userObj.name)) return;
+
     var room = (localRoomsCache || []).find(function (r) {
       return Number(r.id) === Number(activeRoomId);
     });
+
     var payload = Object.assign({}, userObj, {
       id: String(userObj.id || ('u_' + userObj.name)),
       name: String(userObj.name || ('عضو ' + userObj.id)),
       av: String(userObj.av || '👑')
     });
-    if (room && !payload.currentRoomId) {
-      payload.currentRoomId = String(room.id);
-      payload.currentRoomTitle = room.title;
-      payload.isSpeaking = Boolean(slotSpeaking);
+
+    if (room) {
+      if (!payload.currentRoomId) payload.currentRoomId = String(room.id);
+      if (!payload.currentRoomTitle) payload.currentRoomTitle = room.title;
     }
-    showInstantRoomCardFallback(payload);
-    if (typeof window.openInspectedUserCard === 'function') {
-      try { window.openInspectedUserCard(payload); } catch (e) {}
+
+    if (typeof slotSpeaking === 'boolean') {
+      payload.isSpeaking = slotSpeaking;
+    } else {
+      payload.isSpeaking = Boolean(payload.isSpeaking);
+    }
+
+    // Use the full user card only; do not create the simplified fallback card.
+    if (typeof window.openInspectedUserCard !== 'function') {
+      console.error('openInspectedUserCard is not available.');
+      return;
+    }
+
+    try {
+      window.openInspectedUserCard(payload);
+
+      // Keep the real user card above the active room and outside app stacking contexts.
+      var userCard = document.getElementById('hikawi-user-card-modal');
+      if (userCard) {
+        if (userCard.parentNode !== document.body) {
+          document.body.appendChild(userCard);
+        }
+        userCard.style.setProperty('position', 'fixed', 'important');
+        userCard.style.setProperty('inset', '0', 'important');
+        userCard.style.setProperty('z-index', '2147483647', 'important');
+      }
+    } catch (error) {
+      console.error('Failed to open the user card:', error);
     }
   };
 
