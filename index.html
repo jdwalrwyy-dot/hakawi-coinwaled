@@ -32,17 +32,66 @@
       <section id="tab-profile" class="tab-panel hidden space-y-3"></section>
     </main>
 
-    <nav class="fixed bottom-0 inset-x-0 z-30 bg-[#1B0738]/95 backdrop-blur-md border-t border-[#FFD700]/30 grid grid-cols-6 text-center py-2 text-[11px] font-bold">
-      <button type="button" data-tab="rooms" onclick="switchTab('rooms')" class="tab-btn py-1 text-[#FFD700]">الغرف</button>
-      <button type="button" data-tab="live" onclick="switchTab('live')" class="tab-btn py-1 text-purple-200/80">مباشر</button>
-      <button type="button" data-tab="moments" onclick="switchTab('moments')" class="tab-btn py-1 text-purple-200/80">لحظات</button>
-      <button type="button" data-tab="games" onclick="switchTab('games')" class="tab-btn py-1 text-purple-200/80">ألعاب</button>
-      <button type="button" data-tab="messages" onclick="switchTab('messages')" class="tab-btn py-1 text-purple-200/80">رسائل</button>
-      <button type="button" data-tab="profile" onclick="switchTab('profile')" class="tab-btn py-1 text-purple-200/80">حسابي</button>
+    <nav class="fixed bottom-0 inset-x-0 z-30 bg-[#1B0738]/95 backdrop-blur-md border-t border-[#FFD700]/30 grid grid-cols-6 text-center py-1.5 text-[10px] font-bold">
+      <button type="button" data-tab="rooms" onclick="switchTab('rooms')" class="tab-btn flex flex-col items-center gap-0.5 py-1 text-[#FFD700]">
+        <span class="text-base leading-none">🎙️</span>
+        <span>الغرف</span>
+      </button>
+      <button type="button" data-tab="live" onclick="switchTab('live')" class="tab-btn flex flex-col items-center gap-0.5 py-1 text-purple-200/80">
+        <span class="text-base leading-none">📹</span>
+        <span>مباشر</span>
+      </button>
+      <button type="button" data-tab="moments" onclick="switchTab('moments')" class="tab-btn flex flex-col items-center gap-0.5 py-1 text-purple-200/80">
+        <span class="text-base leading-none">✨</span>
+        <span>لحظات</span>
+      </button>
+      <button type="button" data-tab="games" onclick="switchTab('games')" class="tab-btn flex flex-col items-center gap-0.5 py-1 text-purple-200/80">
+        <span class="text-base leading-none">🎮</span>
+        <span>ألعاب</span>
+      </button>
+      <button type="button" data-tab="messages" onclick="switchTab('messages')" class="tab-btn flex flex-col items-center gap-0.5 py-1 text-purple-200/80">
+        <span class="text-base leading-none">💬</span>
+        <span>رسائل</span>
+      </button>
+      <button type="button" data-tab="profile" onclick="switchTab('profile')" class="tab-btn flex flex-col items-center gap-0.5 py-1 text-purple-200/80">
+        <span class="text-base leading-none">👤</span>
+        <span>حسابي</span>
+      </button>
     </nav>
   </div>
 
   <div id="modals-container"></div>
+
+  <script>
+    if (typeof window.switchTab !== 'function') {
+      window.switchTab = function(tabName) {
+        document.querySelectorAll('.tab-panel').forEach(panel => {
+          panel.classList.add('hidden');
+        });
+        const target = document.getElementById('tab-' + tabName);
+        if (target) target.classList.remove('hidden');
+
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          const active = btn.getAttribute('data-tab') === tabName;
+          btn.classList.toggle('text-[#FFD700]', active);
+          btn.classList.toggle('text-purple-200/80', !active);
+        });
+
+        const loaders = {
+          rooms: 'loadRooms',
+          live: 'loadLive',
+          moments: 'loadMoments',
+          games: 'loadGames',
+          messages: 'loadMessages',
+          profile: 'loadProfile'
+        };
+        const fnName = loaders[tabName];
+        if (fnName && typeof window[fnName] === 'function') {
+          window[fnName]();
+        }
+      };
+    }
+  </script>
 
   <script src="./auth.js"></script>
   <script src="./app.js"></script>
