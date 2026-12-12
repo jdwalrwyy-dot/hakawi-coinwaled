@@ -3,459 +3,284 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-  <title>لوحة تحكم الإدارة - حكاوي كوين 👑</title>
+  <title>لوحة تحكم الإدارة | حكاوي كوين</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet">
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;900&display=swap');
-    body {
-      font-family: 'Cairo', sans-serif;
-      background: radial-gradient(circle at top, #230945, #0B0217);
-      color: #fff;
-      min-height: 100vh;
-    }
-    .royal-card {
-      background: rgba(28, 9, 54, 0.88);
-      border: 1px solid rgba(255, 215, 0, 0.25);
-      backdrop-filter: blur(10px);
-    }
-    .gold-gradient {
-      background: linear-gradient(135deg, #FFD700, #F59E0B);
-    }
-    input, textarea, select { user-select: text; }
+    * { font-family: 'Cairo', sans-serif; }
+    body { background: #0D041A; color: #fff; }
   </style>
 </head>
-<body class="p-3 md:p-6 max-w-5xl mx-auto">
-
-  <div id="admin-login-box" class="fixed inset-0 z-50 bg-[#0B0217]/95 flex items-center justify-center p-4">
-    <div class="royal-card w-full max-w-sm rounded-3xl p-6 text-center space-y-4 border-2 border-[#FFD700]/50 shadow-2xl">
-      <div class="w-16 h-16 mx-auto rounded-full gold-gradient text-[#1A0833] flex items-center justify-center text-3xl font-black shadow-lg">👑</div>
-      <h1 class="text-xl font-black text-[#FFD700]">لوحة تحكم حكاوي كوين</h1>
-      <p class="text-xs text-purple-200 leading-5">الدخول مسموح فقط لحسابات الإدارة المعتمدة عبر تسجيل دخول Google الحقيقي</p>
-
-      <button id="admin-google-btn" type="button" onclick="loginAdminWithGoogle()" class="w-full py-3 px-4 rounded-xl gold-gradient text-[#1A0833] font-black text-sm flex items-center justify-center gap-2 shadow-lg active:scale-95 transition">
-        <span>🔐</span>
-        <span>تسجيل الدخول بحساب الإدارة (Google)</span>
-      </button>
-
-      <p id="login-status" class="text-xs text-purple-300">بانتظار التحقق من حساب الإدارة...</p>
-      <p id="login-err" class="hidden text-xs text-red-400 font-bold">غير مصرح بهذا الحساب ❌</p>
-      <a href="index.html" class="inline-block text-xs text-purple-300 underline pt-1">العودة إلى التطبيق</a>
-    </div>
+<body class="min-h-screen p-4">
+  <!-- شاشة انتظار / منع الدخول لغير الأدمن -->
+  <div id="admin-gate" class="max-w-md mx-auto mt-16 bg-[#1B0738] border-2 border-[#FFD700]/50 rounded-3xl p-6 text-center space-y-4">
+    <div class="text-4xl">👑</div>
+    <h1 class="text-lg font-black text-[#FFD700]">لوحة تحكم حكاوي كوين</h1>
+    <p id="gate-status" class="text-xs text-purple-200 leading-6">جاري التحقق من صلاحية حساب جوجل...</p>
+    <button type="button" id="admin-google-btn" onclick="adminGoogleLogin()" class="hidden w-full py-2.5 px-4 rounded-xl bg-white text-[#1A0833] font-black text-xs">
+      تسجيل الدخول بحساب جوجل الخاص بالأدمن
+    </button>
+    <a href="../index.html" class="inline-block text-xs text-[#FFD700] underline">العودة للتطبيق</a>
   </div>
 
-  <div id="admin-dashboard" class="hidden space-y-4">
+  <!-- لوحة التحكم الفعلية -->
+  <div id="admin-panel" class="hidden max-w-4xl mx-auto space-y-5 pb-12">
+    <header class="bg-[#1B0738] border border-[#FFD700]/40 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-base font-black text-[#FFD700]">👑 لوحة إدارة حكاوي كوين</h1>
+        <p id="admin-identity" class="text-[11px] text-purple-300"></p>
+      </div>
+      <div class="flex items-center gap-2">
+        <a href="../index.html" class="px-3 py-1.5 rounded-xl bg-[#260B47] border border-[#FFD700]/30 text-xs font-bold text-[#FFD700]">البرنامج</a>
+        <button type="button" onclick="adminLogout()" class="px-3 py-1.5 rounded-xl bg-red-600/80 text-xs font-bold text-white">خروج</button>
+      </div>
+    </header>
 
-    <div class="royal-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 border border-[#FFD700]/40">
-      <div class="flex items-center gap-3">
-        <span class="text-3xl">👑</span>
+    <!-- 1. التحكم في تشغيل البرنامج -->
+    <section class="bg-[#1B0738] border border-[#FFD700]/30 rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
         <div>
-          <h1 class="text-base md:text-lg font-black text-[#FFD700]">القيادة المركزية - حكاوي كوين</h1>
-          <p id="admin-active-email" class="text-[11px] text-purple-300">متصل بـ Firebase Firestore</p>
+          <h2 class="text-sm font-black text-[#FFD700]">⚡ تشغيل والتحكم في البرنامج</h2>
+          <p class="text-[11px] text-purple-300">تحكم في حالة تشغيل التطبيق أو وضع الصيانة للمستخدمين</p>
         </div>
+        <span id="app-status-badge" class="px-3 py-1 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-300">يعمل</span>
       </div>
-      <div class="flex gap-2">
-        <a href="index.html" class="px-3 py-1.5 rounded-xl bg-white/10 text-xs font-bold hover:bg-white/20">📱 العودة للتطبيق</a>
-        <button type="button" onclick="logoutAdmin()" class="px-3 py-1.5 rounded-xl bg-red-600/80 text-xs font-black">خروج</button>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="setAppRunningState(true)" class="px-4 py-2 rounded-xl bg-emerald-600 text-xs font-black text-white">تشغيل البرنامج</button>
+        <button type="button" onclick="setAppRunningState(false)" class="px-4 py-2 rounded-xl bg-amber-600 text-xs font-black text-white">إيقاف / صيانة مؤقتة</button>
       </div>
-    </div>
+    </section>
 
-    <!-- 1. إدارة الكوينزات -->
-    <div class="royal-card rounded-2xl p-4 space-y-3 border border-[#FFD700]/50">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-black text-[#FFD700]">🪙 إضافة أو خصم كوينزات للمستخدم</h2>
-        <span class="text-[11px] text-purple-300">يحدّث رصيد الكوينز في Firestore مباشرة</span>
-      </div>
+    <!-- 2. فتح وكالة لأي مستخدم -->
+    <section class="bg-[#1B0738] border border-[#FFD700]/30 rounded-2xl p-4 space-y-3">
+      <h2 class="text-sm font-black text-[#FFD700]">🏢 فتح وكالة جديدة لأي حساب</h2>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <input id="coin-target-inp" type="text" placeholder="ID المستخدم (مثلاً 111)..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-        <input id="coin-amount-inp" type="number" min="1" placeholder="عدد الكوينزات (مثلاً 500)..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-        <div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="adjustUserCoins('add')" class="py-2 px-3 rounded-xl bg-emerald-500 text-[#0B0217] font-black text-xs active:scale-95 transition">+ إضافة</button>
-          <button type="button" onclick="adjustUserCoins('sub')" class="py-2 px-3 rounded-xl bg-rose-500 text-white font-black text-xs active:scale-95 transition">- خصم</button>
-        </div>
+        <input id="agency-target-id" type="text" placeholder="ID المستخدم أو البريد" class="rounded-xl bg-[#0D041A] border border-[#FFD700]/30 px-3 py-2 text-xs text-white" />
+        <input id="agency-name-input" type="text" placeholder="اسم الوكالة" class="rounded-xl bg-[#0D041A] border border-[#FFD700]/30 px-3 py-2 text-xs text-white" />
+        <button type="button" onclick="openAgencyForUser()" class="rounded-xl bg-gradient-to-r from-[#FFD700] to-[#D99B16] text-[#1A0833] text-xs font-black py-2">فتح الوكالة الآن</button>
       </div>
-      <p id="coin-op-msg" class="text-xs text-purple-200"></p>
-    </div>
+      <div id="agencies-list" class="space-y-2 text-xs"></div>
+    </section>
 
-    <!-- 2. إدارة الوكالات والمضيفين (إضافة / فتح / إغلاق) -->
-    <div class="royal-card rounded-2xl p-4 space-y-3 border border-[#FFD700]/50">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-black text-[#FFD700]">🏢 إدارة الوكالات والمضيفين</h2>
-        <button type="button" onclick="loadAgencies()" class="px-3 py-1 rounded-lg bg-white/10 text-xs font-bold">تحديث القائمة</button>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
-        <input id="agency-id-inp" type="text" placeholder="كود / ID الوكالة..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-        <input id="agency-name-inp" type="text" placeholder="اسم الوكالة..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-        <input id="agency-owner-inp" type="text" placeholder="ID الوكيل / المضيف..." class="bg-[#140426] border border-[#FFD700]/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-        <button type="button" onclick="saveAgencyOrHost()" class="py-2 px-3 rounded-xl gold-gradient text-[#1A0833] font-black text-xs active:scale-95 transition">+ إضافة وكالة / مضيف</button>
-      </div>
-      <p id="agency-op-msg" class="text-xs text-purple-200"></p>
-      <div id="admin-agencies-list" class="space-y-2 text-xs text-purple-100">جاري تحميل الوكالات...</div>
-    </div>
+    <!-- 3. طلبات الانضمام للوكالات -->
+    <section class="bg-[#1B0738] border border-[#FFD700]/30 rounded-2xl p-4 space-y-3">
+      <h2 class="text-sm font-black text-[#FFD700]">📩 طلبات الانضمام للوكالات</h2>
+      <div id="agency-requests-list" class="space-y-2 text-xs"></div>
+    </section>
 
-    <!-- 3. الحظر والطرد -->
-    <div class="royal-card rounded-2xl p-4 space-y-3 border border-red-500/40">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-black text-rose-400">🛡️ الحظر الإداري والطرد من الغرف</h2>
-        <span class="text-[11px] text-purple-300">تنفيذ فوري على حساب المستخدم</span>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <input id="mod-target-inp" type="text" placeholder="ID المستخدم المستهدف..." class="bg-[#140426] border border-rose-400/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-        <input id="mod-reason-inp" type="text" placeholder="السبب أو رقم الغرفة للطرد..." class="bg-[#140426] border border-rose-400/40 rounded-xl px-3 py-2 text-xs text-white outline-none" />
-        <div class="grid grid-cols-3 gap-1.5">
-          <button type="button" onclick="setUserBanState(true)" class="py-2 px-2 rounded-xl bg-red-600 text-white font-black text-[11px] active:scale-95 transition">🚫 حظر</button>
-          <button type="button" onclick="setUserBanState(false)" class="py-2 px-2 rounded-xl bg-emerald-600 text-white font-black text-[11px] active:scale-95 transition">✅ فك حظر</button>
-          <button type="button" onclick="kickUserFromRooms()" class="py-2 px-2 rounded-xl bg-amber-500 text-[#0B0217] font-black text-[11px] active:scale-95 transition">👢 طرد</button>
-        </div>
-      </div>
-      <p id="mod-op-msg" class="text-xs text-purple-200"></p>
-    </div>
+    <!-- 4. البلاغات الواردة -->
+    <section class="bg-[#1B0738] border border-[#FFD700]/30 rounded-2xl p-4 space-y-3">
+      <h2 class="text-sm font-black text-[#FFD700]">🚨 البلاغات والإشعارات</h2>
+      <div id="reports-list" class="space-y-2 text-xs"></div>
+    </section>
 
-    <!-- 4. أحدث المستخدمين -->
-    <div class="royal-card rounded-2xl p-4 space-y-3 border border-[#FFD700]/30">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-black text-[#FFD700]">👥 أحدث المستخدمين</h2>
-        <button type="button" onclick="loadRecentUsers()" class="px-3 py-1 rounded-lg bg-white/10 text-xs font-bold">تحديث</button>
-      </div>
-      <div id="admin-users-list" class="space-y-2 text-xs text-purple-100">جاري التحميل...</div>
-    </div>
-
+    <!-- 5. إدارة وحذف الغرف نهائياً -->
+    <section class="bg-[#1B0738] border border-[#FFD700]/30 rounded-2xl p-4 space-y-3">
+      <h2 class="text-sm font-black text-[#FFD700]">🎙️ الغرف الصوتية (حذف نهائي)</h2>
+      <div id="admin-rooms-list" class="space-y-2 text-xs"></div>
+    </section>
   </div>
 
   <script>
-    (function () {
-      var ADMIN_EMAILS = [
-        'jdwalrwyy@gmail.com',
-        'waledwwwz41@gmail.com'
-      ];
+    // ضع بيانات مشروع Firebase الخاص بك هنا لو لم يتم تهيئته مسبقاً
+    const ADMIN_EMAILS = ["YOUR_ADMIN_EMAIL@gmail.com"];
+    let db = null;
 
-      var HIKAWI_FIREBASE_CONFIG = {
-        apiKey: "AIzaSyD-gSaq6GIuHeVUO-ZVLT3qBO-zPMouRtU",
-        authDomain: "waled-8d03c.firebaseapp.com",
-        projectId: "waled-8d03c",
-        storageBucket: "waled-8d03c.firebasestorage.app",
-        messagingSenderId: "687999441241",
-        appId: "1:687999441241:web:9d3f1ff22720a91a63d448",
-        measurementId: "G-W1F3F7T39J"
-      };
-
-      if (window.firebase && firebase.apps && !firebase.apps.length) {
-        firebase.initializeApp(HIKAWI_FIREBASE_CONFIG);
+    function ensureFirebase() {
+      if (!firebase.apps.length && window.HIKAWI_FIREBASE_CONFIG) {
+        firebase.initializeApp(window.HIKAWI_FIREBASE_CONFIG);
       }
-
-      var auth = (window.firebase && firebase.auth) ? firebase.auth() : null;
-      var db = (window.firebase && firebase.firestore) ? firebase.firestore() : null;
-
-      function normalizeEmail(e) {
-        return String(e || '').trim().toLowerCase();
+      if (firebase.apps.length) {
+        db = firebase.firestore();
       }
+    }
 
-      function isAuthorizedAdminEmail(email) {
-        return ADMIN_EMAILS.indexOf(normalizeEmail(email)) !== -1;
+    function isAuthorizedAdmin(user) {
+      if (!user || !user.email) return false;
+      return ADMIN_EMAILS.map(e => e.toLowerCase()).includes(String(user.email).toLowerCase());
+    }
+
+    window.adminGoogleLogin = async function () {
+      ensureFirebase();
+      const provider = new firebase.auth.GoogleAuthProvider();
+      try {
+        await firebase.auth().signInWithPopup(provider);
+      } catch (err) {
+        document.getElementById("gate-status").textContent = "تعذر تسجيل الدخول: " + err.message;
       }
+    };
 
-      function ensureAdminSession(msgEl) {
-        var currentUser = auth && auth.currentUser;
-        if (!currentUser || !isAuthorizedAdminEmail(currentUser.email)) {
-          if (msgEl) msgEl.innerText = '❌ يجب تسجيل الدخول بحساب إدارة معتمد أولاً';
-          return false;
-        }
-        if (!db) {
-          if (msgEl) msgEl.innerText = '❌ قاعدة البيانات غير متاحة';
-          return false;
-        }
-        return true;
+    window.adminLogout = async function () {
+      if (firebase.apps.length) {
+        await firebase.auth().signOut();
       }
+      location.reload();
+    };
 
-      function showLoginScreen(errText, statusText) {
-        var box = document.getElementById('admin-login-box');
-        var dash = document.getElementById('admin-dashboard');
-        var errEl = document.getElementById('login-err');
-        var stEl = document.getElementById('login-status');
-        if (dash) dash.classList.add('hidden');
-        if (box) box.classList.remove('hidden');
-        if (stEl) stEl.innerText = statusText || 'يرجى تسجيل الدخول بحساب إدارة معتمد';
-        if (errEl) {
-          if (errText) {
-            errEl.innerText = errText;
-            errEl.classList.remove('hidden');
-          } else {
-            errEl.classList.add('hidden');
-          }
-        }
-      }
+    function startAdminListeners(user) {
+      document.getElementById("admin-gate").classList.add("hidden");
+      document.getElementById("admin-panel").classList.remove("hidden");
+      document.getElementById("admin-identity").textContent = `الأدمن: ${user.displayName || ""} (${user.email})`;
 
-      function showDashboard(user) {
-        var box = document.getElementById('admin-login-box');
-        var dash = document.getElementById('admin-dashboard');
-        var activeEmailEl = document.getElementById('admin-active-email');
-        if (box) box.classList.add('hidden');
-        if (dash) dash.classList.remove('hidden');
-        if (activeEmailEl) activeEmailEl.innerText = 'مسجل كأدمن: ' + normalizeEmail(user.email);
-        loadRecentUsers();
-        loadAgencies();
-      }
+      if (!db) return;
 
-      window.loginAdminWithGoogle = function () {
-        if (!auth) return showLoginScreen('Firebase Auth غير متاح', 'تعذر الاتصال بالخدمة');
-        var provider = new firebase.auth.GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: 'select_account' });
-        showLoginScreen('', 'جاري فتح نافذة تسجيل دخول Google...');
+      // حالة تشغيل البرنامج
+      db.collection("settings").doc("app_control").onSnapshot((doc) => {
+        const running = doc.exists ? doc.data().isRunning !== false : true;
+        const badge = document.getElementById("app-status-badge");
+        badge.textContent = running ? "يعمل" : "متوقف / صيانة";
+        badge.className = running
+          ? "px-3 py-1 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-300"
+          : "px-3 py-1 rounded-full text-xs font-black bg-red-500/20 text-red-300";
+      });
 
-        auth.signInWithPopup(provider).catch(function (err) {
-          var code = (err && err.code) || '';
-          if (['auth/popup-blocked', 'auth/popup-closed-by-user', 'auth/cancelled-popup-request'].indexOf(code) !== -1) {
-            auth.signInWithRedirect(provider).catch(function (e2) {
-              showLoginScreen('تعذر إتمام تسجيل الدخول: ' + ((e2 && e2.message) || ''), 'حاول مرة أخرى');
-            });
-            return;
-          }
-          showLoginScreen('خطأ في تسجيل الدخول: ' + ((err && err.message) || code), 'حاول مرة أخرى');
-        });
-      };
-
-      window.logoutAdmin = function () {
-        if (!auth) return;
-        auth.signOut().then(function () {
-          showLoginScreen('', 'تم تسجيل الخروج بنجاح');
-        });
-      };
-
-      window.adjustUserCoins = function (mode) {
-        var msgEl = document.getElementById('coin-op-msg');
-        if (!ensureAdminSession(msgEl)) return;
-
-        var targetId = String((document.getElementById('coin-target-inp') || {}).value || '').trim();
-        var rawAmt = Number((document.getElementById('coin-amount-inp') || {}).value || 0);
-        if (!targetId || !Number.isFinite(rawAmt) || rawAmt <= 0) {
-          if (msgEl) msgEl.innerText = '⚠️ أدخل ID صحيح وعدد كوينز أكبر من صفر';
+      // البلاغات
+      db.collection("reports").orderBy("createdAt", "desc").limit(30).onSnapshot((snap) => {
+        const box = document.getElementById("reports-list");
+        if (snap.empty) {
+          box.innerHTML = `<p class="text-purple-300">لا توجد بلاغات حالياً.</p>`;
           return;
         }
+        box.innerHTML = snap.docs.map(d => {
+          const r = d.data();
+          return `
+            <div class="flex items-center justify-between bg-[#120426] border border-[#FFD700]/20 rounded-xl p-2.5">
+              <div>
+                <p class="font-bold text-white">بلاغ ضد ID: ${r.targetId || "-"} • سبب: ${r.reason || "مخالفة"}</p>
+                <p class="text-[10px] text-purple-300">من: ${r.reporterId || "مستخدم"} • الحالة: ${r.status || "جديد"}</p>
+              </div>
+              <button type="button" onclick="resolveReport('${d.id}')" class="px-2.5 py-1 rounded-lg bg-[#FFD700] text-[#1A0833] font-black">تمت المراجعة</button>
+            </div>
+          `;
+        }).join("");
+      }, () => {});
 
-        var delta = mode === 'sub' ? -Math.floor(rawAmt) : Math.floor(rawAmt);
-        var userRef = db.collection('users').doc(targetId);
-
-        db.runTransaction(function (tx) {
-          return tx.get(userRef).then(function (snap) {
-            var currentCoins = (snap.exists && typeof snap.data().coins === 'number') ? snap.data().coins : 0;
-            var nextCoins = Math.max(0, currentCoins + delta);
-            tx.set(userRef, {
-              id: targetId,
-              coins: nextCoins,
-              updatedAt: Date.now()
-            }, { merge: true });
-            return nextCoins;
-          });
-        }).then(function (nextCoins) {
-          if (msgEl) msgEl.innerText = '✅ تم تحديث رصيد ID (' + targetId + ') إلى ' + nextCoins.toLocaleString() + ' كوينز';
-          loadRecentUsers();
-        }).catch(function (err) {
-          if (msgEl) msgEl.innerText = '❌ فشل التحديث: ' + ((err && err.message) || 'تحقق من صلاحيات Firestore');
-        });
-      };
-
-      window.saveAgencyOrHost = function () {
-        var msgEl = document.getElementById('agency-op-msg');
-        if (!ensureAdminSession(msgEl)) return;
-
-        var agencyId = String((document.getElementById('agency-id-inp') || {}).value || '').trim();
-        var agencyName = String((document.getElementById('agency-name-inp') || {}).value || '').trim();
-        var ownerId = String((document.getElementById('agency-owner-inp') || {}).value || '').trim();
-
-        if (!agencyId || !agencyName || !ownerId) {
-          if (msgEl) msgEl.innerText = '⚠️ أدخل كود الوكالة واسمها و ID الوكيل/المضيف';
+      // طلبات الانضمام للوكالات
+      db.collection("agency_requests").onSnapshot((snap) => {
+        const box = document.getElementById("agency-requests-list");
+        if (snap.empty) {
+          box.innerHTML = `<p class="text-purple-300">لا توجد طلبات انضمام للوكالات حالياً.</p>`;
           return;
         }
+        box.innerHTML = snap.docs.map(d => {
+          const req = d.data();
+          return `
+            <div class="flex items-center justify-between bg-[#120426] border border-[#FFD700]/20 rounded-xl p-2.5">
+              <div>
+                <p class="font-bold text-white">طلب انضمام • ID: ${req.userId || "-"}</p>
+                <p class="text-[10px] text-purple-300">الوكالة المطلوبة: ${req.agencyName || "-"}</p>
+              </div>
+              <div class="flex gap-1.5">
+                <button type="button" onclick="decideAgencyRequest('${d.id}', 'approved')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">قبول</button>
+                <button type="button" onclick="decideAgencyRequest('${d.id}', 'rejected')" class="px-2.5 py-1 rounded-lg bg-red-600/80 text-white font-bold">رفض</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }, () => {});
 
-        var batch = db.batch();
-        var agencyRef = db.collection('agencies').doc(agencyId);
-        var userRef = db.collection('users').doc(ownerId);
-
-        batch.set(agencyRef, {
-          id: agencyId,
-          name: agencyName,
-          ownerId: ownerId,
-          isOpen: true,
-          updatedAt: Date.now()
-        }, { merge: true });
-
-        batch.set(userRef, {
-          id: ownerId,
-          isHost: true,
-          agencyId: agencyId,
-          agencyName: agencyName,
-          updatedAt: Date.now()
-        }, { merge: true });
-
-        batch.commit().then(function () {
-          if (msgEl) msgEl.innerText = '✅ تم إضافة الوكالة (' + agencyName + ') وتعيين المضيف (' + ownerId + ')';
-          loadAgencies();
-          loadRecentUsers();
-        }).catch(function (err) {
-          if (msgEl) msgEl.innerText = '❌ تعذر حفظ الوكالة: ' + ((err && err.message) || '');
-        });
-      };
-
-      window.toggleAgencyStatus = function (agencyId, nextOpen) {
-        var msgEl = document.getElementById('agency-op-msg');
-        if (!ensureAdminSession(msgEl)) return;
-
-        db.collection('agencies').doc(String(agencyId)).set({
-          isOpen: Boolean(nextOpen),
-          updatedAt: Date.now()
-        }, { merge: true }).then(function () {
-          if (msgEl) msgEl.innerText = nextOpen ? '✅ تم فتح الوكالة بنجاح' : '🔒 تم إغلاق الوكالة بنجاح';
-          loadAgencies();
-        }).catch(function (err) {
-          if (msgEl) msgEl.innerText = '❌ فشل تغيير حالة الوكالة: ' + ((err && err.message) || '');
-        });
-      };
-
-      window.loadAgencies = function () {
-        var listEl = document.getElementById('admin-agencies-list');
-        if (!listEl || !db) return;
-        listEl.innerText = 'جاري تحميل الوكالات...';
-
-        db.collection('agencies').orderBy('updatedAt', 'desc').limit(20).get().then(function (snap) {
-          if (!snap || snap.empty) {
-            listEl.innerText = 'لا توجد وكالات مضافة بعد.';
-            return;
-          }
-          var html = '';
-          snap.forEach(function (doc) {
-            var a = doc.data() || {};
-            var aid = String(a.id || doc.id || '');
-            var name = String(a.name || 'وكالة');
-            var ownerId = String(a.ownerId || '---');
-            var isOpen = a.isOpen !== false;
-
-            html += '<div class="flex flex-wrap items-center justify-between gap-2 bg-[#140426] border border-[#FFD700]/25 rounded-xl px-3 py-2">' +
-              '<div>' +
-                '<span class="font-black text-[#FFD700]">' + name + '</span> ' +
-                '<span class="text-purple-300">(كود: ' + aid + ' | المضيف: ' + ownerId + ')</span>' +
-              '</div>' +
-              '<div class="flex items-center gap-2">' +
-                '<span class="px-2 py-0.5 rounded-full text-[10px] font-black ' + (isOpen ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300') + '">' +
-                  (isOpen ? 'مفتوحة' : 'مغلقة') +
-                '</span>' +
-                '<button type="button" onclick="toggleAgencyStatus(\'' + aid + '\', ' + (!isOpen) + ')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold">' +
-                  (isOpen ? 'قفل الوكالة' : 'فتح الوكالة') +
-                '</button>' +
-              '</div>' +
-            '</div>';
-          });
-          listEl.innerHTML = html;
-        }).catch(function (err) {
-          listEl.innerText = 'تعذر تحميل الوكالات: ' + ((err && err.message) || '');
-        });
-      };
-
-      window.setUserBanState = function (shouldBan) {
-        var msgEl = document.getElementById('mod-op-msg');
-        if (!ensureAdminSession(msgEl)) return;
-
-        var targetId = String((document.getElementById('mod-target-inp') || {}).value || '').trim();
-        var reason = String((document.getElementById('mod-reason-inp') || {}).value || '').trim();
-        if (!targetId) {
-          if (msgEl) msgEl.innerText = '⚠️ أدخل ID المستخدم أولاً';
+      // الوكالات المفتوحة
+      db.collection("agencies").onSnapshot((snap) => {
+        const box = document.getElementById("agencies-list");
+        if (snap.empty) {
+          box.innerHTML = `<p class="text-purple-300">لم يتم فتح وكالات بعد.</p>`;
           return;
         }
+        box.innerHTML = snap.docs.map(d => {
+          const ag = d.data();
+          return `
+            <div class="flex items-center justify-between bg-[#120426] border border-[#FFD700]/20 rounded-xl p-2.5">
+              <span class="font-bold text-[#FFD700]">🏢 ${ag.agencyName || "وكالة"} (ID: ${ag.ownerId || d.id})</span>
+              <span class="text-[10px] text-emerald-300">مفعلة</span>
+            </div>
+          `;
+        }).join("");
+      }, () => {});
 
-        db.collection('users').doc(targetId).set({
-          id: targetId,
-          banned: Boolean(shouldBan),
-          banReason: shouldBan ? (reason || 'مخالفة شروط الاستخدام') : '',
-          updatedAt: Date.now()
-        }, { merge: true }).then(function () {
-          if (msgEl) {
-            msgEl.innerText = shouldBan
-              ? '🚫 تم حظر الحساب (' + targetId + ') بنجاح'
-              : '✅ تم فك الحظر عن الحساب (' + targetId + ')';
-          }
-          loadRecentUsers();
-        }).catch(function (err) {
-          if (msgEl) msgEl.innerText = '❌ فشل تنفيذ العملية: ' + ((err && err.message) || '');
-        });
-      };
-
-      window.kickUserFromRooms = function () {
-        var msgEl = document.getElementById('mod-op-msg');
-        if (!ensureAdminSession(msgEl)) return;
-
-        var targetId = String((document.getElementById('mod-target-inp') || {}).value || '').trim();
-        var roomNote = String((document.getElementById('mod-reason-inp') || {}).value || '').trim();
-        if (!targetId) {
-          if (msgEl) msgEl.innerText = '⚠️ أدخل ID المستخدم لطرده من الغرفة';
+      // الغرف وحذفها نهائياً
+      db.collection("rooms").onSnapshot((snap) => {
+        const box = document.getElementById("admin-rooms-list");
+        if (snap.empty) {
+          box.innerHTML = `<p class="text-purple-300">لا توجد غرف في قاعدة البيانات.</p>`;
           return;
         }
+        box.innerHTML = snap.docs.map(d => {
+          const rm = d.data();
+          return `
+            <div class="flex items-center justify-between bg-[#120426] border border-[#FFD700]/20 rounded-xl p-2.5">
+              <div>
+                <p class="font-bold text-white">🎙️ ${rm.title || rm.name || "غرفة"} (ID: ${d.id})</p>
+              </div>
+              <button type="button" onclick="deleteRoomPermanently('${d.id}')" class="px-3 py-1 rounded-lg bg-red-600 text-white font-black">حذف نهائي</button>
+            </div>
+          `;
+        }).join("");
+      }, () => {});
+    }
 
-        db.collection('users').doc(targetId).set({
-          id: targetId,
-          currentRoomId: null,
-          currentRoomTitle: '',
-          isSpeaking: false,
-          kickedAt: Date.now(),
-          kickedFromRoom: roomNote || 'all',
-          updatedAt: Date.now()
-        }, { merge: true }).then(function () {
-          if (msgEl) msgEl.innerText = '👢 تم إرسال أمر طرد المستخدم (' + targetId + ') من الغرف';
-          loadRecentUsers();
-        }).catch(function (err) {
-          if (msgEl) msgEl.innerText = '❌ فشل الطرد: ' + ((err && err.message) || '');
-        });
-      };
+    window.setAppRunningState = async function (isRunning) {
+      if (!db) return;
+      await db.collection("settings").doc("app_control").set({ isRunning, updatedAt: Date.now() }, { merge: true });
+    };
 
-      window.loadRecentUsers = function () {
-        var listEl = document.getElementById('admin-users-list');
-        if (!listEl || !db) return;
-        listEl.innerText = 'جاري تحميل المستخدمين...';
+    window.openAgencyForUser = async function () {
+      if (!db) return;
+      const ownerId = document.getElementById("agency-target-id").value.trim();
+      const agencyName = document.getElementById("agency-name-input").value.trim();
+      if (!ownerId || !agencyName) return alert("اكتب الـ ID واسم الوكالة");
+      await db.collection("agencies").doc(ownerId).set({
+        ownerId,
+        agencyName,
+        active: true,
+        createdAt: Date.now()
+      }, { merge: true });
+      document.getElementById("agency-target-id").value = "";
+      document.getElementById("agency-name-input").value = "";
+    };
 
-        db.collection('users').orderBy('updatedAt', 'desc').limit(15).get().then(function (snap) {
-          if (!snap || snap.empty) {
-            listEl.innerText = 'لا يوجد مستخدمون مسجلون بعد.';
-            return;
-          }
-          var html = '';
-          snap.forEach(function (doc) {
-            var d = doc.data() || {};
-            var uid = String(d.id || doc.id || '');
-            var name = String(d.name || 'عضو');
-            var coins = Number(d.coins || 0);
-            var badges = '';
-            if (d.isHost) badges += ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">مضيف</span>';
-            if (d.banned) badges += ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-red-600/30 text-red-300">محظور</span>';
+    window.decideAgencyRequest = async function (reqId, status) {
+      if (!db) return;
+      await db.collection("agency_requests").doc(reqId).update({ status, updatedAt: Date.now() });
+    };
 
-            html += '<div class="flex items-center justify-between bg-[#140426] border border-[#FFD700]/20 rounded-xl px-3 py-2">' +
-              '<div><span class="font-bold text-[#FFD700]">ID: ' + uid + '</span> — <span>' + name + '</span>' + badges + '</div>' +
-              '<div class="font-black text-emerald-300">🪙 ' + coins.toLocaleString() + '</div>' +
-            '</div>';
-          });
-          listEl.innerHTML = html;
-        }).catch(function (err) {
-          listEl.innerText = 'تعذر تحميل المستخدمين: ' + ((err && err.message) || '');
-        });
-      };
+    window.resolveReport = async function (reportId) {
+      if (!db) return;
+      await db.collection("reports").doc(reportId).update({ status: "resolved", resolvedAt: Date.now() });
+    };
 
-      if (auth) {
-        auth.getRedirectResult().catch(function () {});
-        auth.onAuthStateChanged(function (user) {
-          if (!user || !user.email) {
-            showLoginScreen('', 'سجّل الدخول بحساب الإدارة للمتابعة');
-            return;
-          }
-          if (!isAuthorizedAdminEmail(user.email)) {
-            auth.signOut().finally(function () {
-              showLoginScreen('الحساب (' + normalizeEmail(user.email) + ') غير مصرح له بدخول لوحة الإدارة ❌', 'تم رفض الدخول');
-            });
-            return;
-          }
-          showDashboard(user);
-        });
+    window.deleteRoomPermanently = async function (roomId) {
+      if (!db) return;
+      if (!confirm("هل أنت متأكد من حذف الغرفة نهائياً ولن تعود مرة أخرى؟")) return;
+      await db.collection("rooms").doc(roomId).delete();
+      const blocked = JSON.parse(localStorage.getItem("hikawi_deleted_rooms") || "[]");
+      if (!blocked.includes(roomId)) {
+        blocked.push(roomId);
+        localStorage.setItem("hikawi_deleted_rooms", JSON.stringify(blocked));
       }
-    })();
+    };
+
+    document.addEventListener("DOMContentLoaded", () => {
+      ensureFirebase();
+      if (!firebase.apps.length || !firebase.auth) {
+        document.getElementById("gate-status").textContent = "يرجى ربط إعدادات Firebase في هذا الملف أو صفحة التطبيق.";
+        document.getElementById("admin-google-btn").classList.remove("hidden");
+        return;
+      }
+      firebase.auth().onAuthStateChanged((user) => {
+        if (user && isAuthorizedAdmin(user)) {
+          startAdminListeners(user);
+        } else if (user) {
+          document.getElementById("gate-status").textContent = `الحساب (${user.email}) ليس له صلاحية الأدمن.`;
+          document.getElementById("admin-google-btn").classList.remove("hidden");
+        } else {
+          document.getElementById("gate-status").textContent = "سجّل دخولك بحساب جوجل الخاص بالأدمن للوصول إلى لوحة التحكم.";
+          document.getElementById("admin-google-btn").classList.remove("hidden");
+        }
+      });
+    });
   </script>
 </body>
 </html>
