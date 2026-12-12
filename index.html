@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta name="google" content="notranslate" />
   <title>حكاوي كوين | Hikawi Queen</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://download.agora.io/sdk/release/AgoraRTC_N-4.22.0.js"></script>
@@ -64,9 +65,14 @@
             <p id="u-id" class="text-[10px] text-purple-300">ID: ---</p>
           </div>
         </div>
-        <button type="button" onclick="addCoins()" class="bg-[#260B47] border border-[#FFD700]/40 px-2.5 py-1 rounded-full text-xs font-black text-[#FFD700]">
-          🪙 <span id="u-coins">0</span> +
-        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" id="header-search-btn" onclick="if(typeof openIdSearchModal==='function') openIdSearchModal();" title="بحث بالـ ID عن شخص أو غرفة" class="w-8 h-8 rounded-full bg-[#260B47] border border-[#FFD700]/50 flex items-center justify-center text-sm text-[#FFD700] active:scale-95 transition">
+            🔍
+          </button>
+          <button type="button" onclick="addCoins()" class="bg-[#260B47] border border-[#FFD700]/40 px-2.5 py-1 rounded-full text-xs font-black text-[#FFD700]">
+            🪙 <span id="u-coins">0</span> +
+          </button>
+        </div>
       </header>
 
       <main class="flex-1 overflow-y-auto pb-20 px-3 pt-2.5">
@@ -95,7 +101,7 @@
             </button>
           </div>
 
-          <div id="admin-profile-entry" class="hidden">
+          <div id="admin-profile-entry" class="hidden" data-admin-only="true">
             <a href="admin.html" class="w-full py-3 px-4 rounded-2xl gold-gradient text-[#1A0833] font-black text-sm flex items-center justify-between shadow-lg border border-yellow-200/70 active:scale-95 transition">
               <span class="flex items-center gap-2">
                 <span class="text-xl">👑</span>
@@ -133,5 +139,35 @@
   <script src="profile/profile.js"></script>
   <script src="games/games.js"></script>
   <script src="app.js"></script>
+
+  <script>
+    if (typeof window.switchTab !== 'function') {
+      window.switchTab = function (tabName, el) {
+        document.querySelectorAll('.tab-sec').forEach(sec => sec.classList.add('hidden'));
+        const target = document.getElementById('tab-' + tabName);
+        if (target) target.classList.remove('hidden');
+
+        document.querySelectorAll('.nav-b').forEach(btn => {
+          const active = el ? (btn === el) : (btn.getAttribute('data-tab') === tabName);
+          btn.classList.toggle('text-[#FFD700]', active);
+          btn.classList.toggle('text-purple-300', !active);
+        });
+
+        const loaders = {
+          rooms: ['renderRooms', 'loadRooms', 'initRoomsTab'],
+          live: ['renderLive', 'loadLive', 'initLiveTab'],
+          moments: ['renderMoments', 'loadMoments', 'initMomentsTab'],
+          games: ['renderGames', 'loadGames', 'initGamesTab'],
+          messages: ['renderMessages', 'loadMessages', 'initMessagesTab'],
+          profile: ['renderProfile', 'loadProfile', 'initProfileTab']
+        };
+        (loaders[tabName] || []).forEach(fn => {
+          if (typeof window[fn] === 'function') {
+            try { window[fn](target); } catch (e) { console.error(fn, e); }
+          }
+        });
+      };
+    }
+  </script>
 </body>
 </html>
