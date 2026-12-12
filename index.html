@@ -141,33 +141,45 @@
   <script src="app.js"></script>
 
   <script>
-    if (typeof window.switchTab !== 'function') {
-      window.switchTab = function (tabName, el) {
-        document.querySelectorAll('.tab-sec').forEach(sec => sec.classList.add('hidden'));
-        const target = document.getElementById('tab-' + tabName);
-        if (target) target.classList.remove('hidden');
+    (function () {
+      function deduplicateTopSearchButtons() {
+        const btns = Array.from(document.querySelectorAll("#header-search-btn, #top-id-search-btn"));
+        btns.slice(1).forEach((btn) => btn.remove());
+      }
 
-        document.querySelectorAll('.nav-b').forEach(btn => {
-          const active = el ? (btn === el) : (btn.getAttribute('data-tab') === tabName);
-          btn.classList.toggle('text-[#FFD700]', active);
-          btn.classList.toggle('text-purple-300', !active);
-        });
+      if (typeof window.switchTab !== "function") {
+        window.switchTab = function (tabName, el) {
+          document.querySelectorAll(".tab-sec").forEach((sec) => sec.classList.add("hidden"));
+          const target = document.getElementById("tab-" + tabName);
+          if (target) target.classList.remove("hidden");
 
-        const loaders = {
-          rooms: ['renderRooms', 'loadRooms', 'initRoomsTab'],
-          live: ['renderLive', 'loadLive', 'initLiveTab'],
-          moments: ['renderMoments', 'loadMoments', 'initMomentsTab'],
-          games: ['renderGames', 'loadGames', 'initGamesTab'],
-          messages: ['renderMessages', 'loadMessages', 'initMessagesTab'],
-          profile: ['renderProfile', 'loadProfile', 'initProfileTab']
+          document.querySelectorAll(".nav-b").forEach((btn) => {
+            const active = el ? btn === el : btn.getAttribute("data-tab") === tabName;
+            btn.classList.toggle("text-[#FFD700]", active);
+            btn.classList.toggle("text-purple-300", !active);
+          });
+
+          const loaders = {
+            rooms: ["renderRooms", "loadRooms", "initRoomsTab"],
+            live: ["renderLive", "loadLive", "initLiveTab"],
+            moments: ["renderMoments", "loadMoments", "initMomentsTab"],
+            games: ["renderGames", "loadGames", "initGamesTab"],
+            messages: ["renderMessages", "loadMessages", "initMessagesTab"],
+            profile: ["renderProfile", "loadProfile", "initProfileTab"]
+          };
+          (loaders[tabName] || []).forEach((fn) => {
+            if (typeof window[fn] === "function") {
+              try { window[fn](target); } catch (e) { console.error(fn, e); }
+            }
+          });
         };
-        (loaders[tabName] || []).forEach(fn => {
-          if (typeof window[fn] === 'function') {
-            try { window[fn](target); } catch (e) { console.error(fn, e); }
-          }
-        });
-      };
-    }
+      }
+
+      document.addEventListener("DOMContentLoaded", () => {
+        deduplicateTopSearchButtons();
+        setTimeout(deduplicateTopSearchButtons, 300);
+      });
+    })();
   </script>
 </body>
 </html>
