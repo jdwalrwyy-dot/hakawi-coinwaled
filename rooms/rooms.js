@@ -1,37 +1,96 @@
 (function () {
-  const ADMIN_ROOM_ID = "111";
+  const KEEP_ADMIN_ROOM_ID = "111";
+  const REMOVE_ADMIN_ROOM_ID = "1001";
 
-  // 1) فلترة الغرف بحيث تبقى غرفة الإدارة ذات ID = 111 فقط وتُستبعد أي غرفة إدارة أخرى
-  window.filterAdminRooms = function (roomsList) {
-    if (!Array.isArray(roomsList)) return [];
-    return roomsList.filter((room) => {
-      const rId = String(room.id ?? room.roomId ?? room.ownerId ?? room.hostId ?? "").trim();
-      const title = String(room.title ?? room.name ?? "").trim();
-      const isAdminRoom = title.includes("غرفة الإدارة") || rId === ADMIN_ROOM_ID;
-      if (!isAdminRoom) return true;
-      return rId === ADMIN_ROOM_ID;
+  function getRoomId(item) {
+    return String(item?.id ?? item?.roomId ?? item?.ownerId ?? item?.hostId ?? "").trim();
+  }
+
+  function isTargetAdminRoom(item) {
+    const id = getRoomId(item);
+    const title = String(item?.title ?? item?.name ?? item?.roomName ?? "").trim();
+    return id === KEEP_ADMIN_ROOM_ID || id === REMOVE_ADMIN_ROOM_ID || title.includes("غرفة الإدارة");
+  }
+
+  window.filterAdminRooms = function (list) {
+    if (!Array.isArray(list)) return list;
+    let kept = false;
+    return list.filter((item) => {
+      if (!isTargetAdminRoom(item)) return true;
+      const id = getRoomId(item);
+      if (id === REMOVE_ADMIN_ROOM_ID) return false;
+      if (id === KEEP_ADMIN_ROOM_ID && !kept) {
+        kept = true;
+        return true;
+      }
+      return false;
     });
   };
 
-  // مسح غرفة الإدارة المكررة من Firestore لو كانت محفوظة هناك
   window.cleanupDuplicateAdminRoomInDB = async function () {
     if (!window.db || typeof window.db.collection !== "function") return;
     try {
       const snap = await window.db.collection("rooms").get();
       snap.forEach(async (doc) => {
         const data = doc.data() || {};
+        const id = String(data.roomId || data.id || doc.id || "").trim();
         const title = String(data.title || data.name || "");
-        const rId = String(data.roomId || data.id || doc.id || "");
-        if (title.includes("غرفة الإدارة") && rId !== ADMIN_ROOM_ID) {
+        if (id === REMOVE_ADMIN_ROOM_ID || (title.includes("غرفة الإدارة") && id !== KEEP_ADMIN_ROOM_ID)) {
           await doc.ref.delete();
         }
       });
     } catch (e) {
-      console.warn("تعذر فحص غرف الإدارة في قاعدة البيانات:", e);
+      console.warn("تعذر حذف الغرفة 1001 من قاعدة البيانات:", e);
     }
   };
 
-  // 2) إضافة أيقونة البحث 🔍 في الشريط العلوي
+  function dedupeAdminCardsInDOM() {
+    const grid = document.getElementById("rooms-grid");
+    if (!grid) return;
+
+    const cards = Array.from(grid.children);
+    let kept = false;
+
+    cards.forEach((card) => {
+      const text = (card.textContent || "").trim();
+      const has1001 = text.includes(REMOVE_ADMIN_ROOM_ID) || card.dataset?.roomId === REMOVE_ADMIN_ROOM_ID;
+      const has111 = text.includes(KEEP_ADMIN_ROOM_ID) || card.dataset?.roomId === KEEP_ADMIN_ROOM_ID;
+
+      if (has1001) {
+        card.remove();
+        return;
+      }
+
+      if (text.includes("غرفة الإدارة") || has111) {
+        if (!kept) {
+          kept = true;
+        } else {
+          card.remove();
+        }
+      }
+    });
+  }
+
+  const candidateRenderFns = ["renderRooms", "loadRooms", "displayRooms", "drawRooms", "initRoomsTab"];
+  candidateRenderFns.forEach((fnName) => {
+    const orig = window[fnName];
+    if (typeof orig === "function" && !orig._adminFiltered111) {
+      const wrapped = function (arg1, arg2) {
+        if (Array.isArray(arg1)) {
+          return orig.call(this, window.filterAdminRooms(arg1), arg2);
+        }
+        if (Array.isArray(arg2)) {
+          return orig.call(this, arg1, window.filterAdminRooms(arg2));
+        }
+        const res = orig.apply(this, arguments);
+        dedupeAdminCardsInDOM();
+        return res;
+      };
+      wrapped._adminFiltered111 = true;
+      window[fnName] = wrapped;
+    }
+  });
+
   function injectTopSearchButton() {
     const header = document.querySelector("header");
     if (!header || document.getElementById("top-id-search-btn")) return;
@@ -53,7 +112,6 @@
     }
   }
 
-  // 3) نافذة البحث بالـ ID (شخص أو غرفة)
   window.openIdSearchModal = function () {
     let modal = document.getElementById("hikawi-id-search-modal");
     if (!modal) {
@@ -101,13 +159,17 @@
       return;
     }
 
+    if (queryId === REMOVE_ADMIN_ROOM_ID) {
+      resBox.innerHTML = `<p class="text-purple-300 text-center py-3">هذه الغرفة تم إلغاؤها (ID: ${REMOVE_ADMIN_ROOM_ID}).</p>`;
+      return;
+    }
+
     resBox.innerHTML = `<p class="text-purple-200 text-center py-2">جاري البحث عن ID: ${queryId}...</p>`;
     const items = [];
 
-    // البحث في الغرف المتاحة محلياً أو في النافذة
     const localRooms = window.filterAdminRooms(window.roomsData || window.sampleRooms || []);
     localRooms.forEach((r) => {
-      const rId = String(r.id ?? r.roomId ?? "");
+      const rId = getRoomId(r);
       if (rId === queryId) {
         items.push({
           type: "room",
@@ -118,16 +180,17 @@
       }
     });
 
-    // البحث في Firestore (الغرف والمستخدمين) إن كانت متاحة
     if (window.db && typeof window.db.collection === "function") {
       try {
         const roomDoc = await window.db.collection("rooms").doc(queryId).get();
         if (roomDoc.exists) {
           const d = roomDoc.data() || {};
-          const title = d.title || d.name || "غرفة صوتية";
-          if (!title.includes("غرفة الإدارة") || queryId === ADMIN_ROOM_ID) {
-            items.push({ type: "room", id: queryId, title, sub: "غرفة صوتية" });
-          }
+          items.push({
+            type: "room",
+            id: queryId,
+            title: d.title || d.name || "غرفة صوتية",
+            sub: "غرفة صوتية"
+          });
         }
       } catch (_) {}
 
@@ -181,5 +244,10 @@
   document.addEventListener("DOMContentLoaded", () => {
     injectTopSearchButton();
     window.cleanupDuplicateAdminRoomInDB();
+    const grid = document.getElementById("rooms-grid");
+    if (grid) {
+      dedupeAdminCardsInDOM();
+      new MutationObserver(dedupeAdminCardsInDOM).observe(grid, { childList: true, subtree: true });
+    }
   });
 })();
