@@ -17,11 +17,13 @@
 
   function getDb() {
     try {
+      if (window.db && typeof window.db.collection === 'function') return window.db;
       if (window.firebase && firebase.firestore) {
         if (!firebase.apps || !firebase.apps.length) {
           firebase.initializeApp(FIREBASE_CFG);
         }
-        return firebase.firestore();
+        window.db = firebase.firestore();
+        return window.db;
       }
     } catch (e) {}
     return null;
@@ -34,7 +36,7 @@
       h ^= clean.charCodeAt(i);
       h = Math.imul(h, 16777619);
     }
-    var num = (h >>> 0) % 899999 + 100000;
+    var num = ((h >>> 0) % 899999) + 100000;
     return String(num);
   }
 
@@ -246,47 +248,23 @@
     if (typeof window.syncUserUI === 'function') window.syncUserUI();
     subscribeUserFirestore(userObj.id);
 
-    if (typeof window.initRooms === 'function') window.initRooms();
-    if (typeof window.initLive === 'function') window.initLive();
-    if (typeof window.initMoments === 'function') window.initMoments();
-    if (typeof window.initGames === 'function') window.initGames();
-    if (typeof window.initMessages === 'function') window.initMessages();
-    if (typeof window.initProfile === 'function') window.initProfile();
+    if (typeof window.runSafeHikawiModuleInit === 'function') {
+      window.runSafeHikawiModuleInit('rooms', 'initRooms');
+      window.runSafeHikawiModuleInit('live', 'initLive');
+      window.runSafeHikawiModuleInit('moments', 'initMoments');
+      window.runSafeHikawiModuleInit('games', 'initGames');
+      window.runSafeHikawiModuleInit('messages', 'initMessages');
+      window.runSafeHikawiModuleInit('profile', 'initProfile');
+    } else {
+      ['initRooms', 'initLive', 'initMoments', 'initGames', 'initMessages', 'initProfile'].forEach(function (fn) {
+        if (typeof window[fn] === 'function') {
+          try { window[fn](); } catch (e) { console.error(fn, e); }
+        }
+      });
+    }
+
     window.showScreen('main-app');
   };
-
-  if (typeof window.syncUserUI !== 'function') {
-    window.syncUserUI = function () {
-      if (!window.currentUser) return;
-      var idEl = document.getElementById('u-id');
-      var coinsEl = document.getElementById('u-coins');
-      if (idEl) idEl.innerText = 'ID: ' + window.currentUser.id;
-      if (coinsEl) coinsEl.innerText = Number(window.currentUser.coins || 0).toLocaleString();
-      if (typeof window.renderProfileTab === 'function') window.renderProfileTab();
-    };
-  }
-
-  if (typeof window.addCoins !== 'function') {
-    window.addCoins = function () {
-      if (!window.currentUser) return;
-      window.setHikawiCoins(Number(window.currentUser.coins || 0) + 2000);
-      alert('🎁 تم شحن 2,000 كوينز مجانية!');
-    };
-  }
-
-  if (typeof window.switchTab !== 'function') {
-    window.switchTab = function (tabName, btn) {
-      document.querySelectorAll('.tab-sec').forEach(function (s) {
-        s.classList.add('hidden');
-      });
-      var sec = document.getElementById('tab-' + tabName);
-      if (sec) sec.classList.remove('hidden');
-      document.querySelectorAll('.nav-b').forEach(function (b) {
-        b.classList.replace('text-[#FFD700]', 'text-purple-300');
-      });
-      if (btn) btn.classList.replace('text-purple-300', 'text-[#FFD700]');
-    };
-  }
 
   window.logoutUser = function () {
     if (typeof userDocUnsub === 'function') {
